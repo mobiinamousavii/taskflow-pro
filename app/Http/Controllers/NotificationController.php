@@ -49,7 +49,7 @@ class NotificationController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'اعلان مورد نظر یافت نشد',
-            ]);
+            ],422);
         }
 
         $notification->markAsRead();

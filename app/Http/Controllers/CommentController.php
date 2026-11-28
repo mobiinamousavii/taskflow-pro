@@ -5,58 +5,54 @@ namespace App\Http\Controllers;
 use App\Models\Comment;
 use App\Models\Project;
 use App\Models\Task;
-use App\Models\User;
 use App\Models\Workspace;
 use App\Notifications\NewCommentNotification;
 use App\Notifications\UserMentionedNotification;
-use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
-
-// کدهای مخرب رو مثل تگ اسکریپت قبل اینکه بره تو دیتابیس تبدیل به متن میکنه
 class CommentController extends Controller
 {
-    //     public function __construct()
-    // {
-    //     $this->authorizeResource(Comment::class);
-    // }
 
+    public function index(Workspace $workspace, Project $project, Task $task): JsonResponse
+    {
+        $this->authorize('view', $task);
+
+        return response()->json([
+            'status' => 'success',
+            'data' => $task->comments()->with('user:id,name')->latest()->get(),
+        ]);
+    }
+    // ساخت کامنت برای یک تسک
     public function store(Request $request, Workspace $workspace, Project $project, Task $task): JsonResponse
     {
-         $this->authorize('create', [$workspace,$project,$task]);
+        $this->authorize('create', [Comment::class, $task]);
+
         $validated = $request->validate([
             'body' => ['required', 'string', 'max:1000'],
         ]);
 
-        // پاکسازی متن برای محافظت در برابر XSS
-        $sanitizedBody = htmlspecialchars($validated['body'], ENT_QUOTES, 'UTF-8');
-
+        // متن را برای امنیت (XSS) تبدیل به متن ساده می‌کنیم
         $comment = $task->comments()->create([
             'user_id' => Auth::id(),
-            'body'    => $sanitizedBody,
+            'body'    => htmlspecialchars($validated['body'], ENT_QUOTES, 'UTF-8'),
         ]);
 
-        //  اگه مسئول تسک (assignee) وجود داشت و خودش نویسنده این کامنت نبود، بهش نوتیفیکیشن بده
-        if ($task->assignee_id && $task->assignee_id !== Auth::id()) {
-            $assignee = User::find($task->assignee_id);
-            if ($assignee) {
-                $task->assignee->notify(new NewCommentNotification($comment, $task));
-            }
+        // اگر تسک مسئول دارد و نویسنده خود مسئول نیست، به مسئول اعلان بده
+        if ($task->assignee_id && $task->assignee_id != Auth::id()) {
+            $task->assignee->notify(new NewCommentNotification($comment, $task));
         }
 
-        //شناسایی منشن‌ها (پشتیبانی کامل از حروف فارسی، انگلیسی و اعداد)
+        // منشن‌ها: فقط کاربرانی که عضو همین پروژه‌اند، با نام کاربری
         preg_match_all('/@([\p{L}\p{N}_]+)/u', $validated['body'], $matches);
 
         if (!empty($matches[1])) {
-            $usernames = $matches[1];
+            $mentionedUsers = $project->users()->whereIn('username', $matches[1])->get();
 
-            // پیدا کردن کاربران منشن‌شده (بر اساس نام یا نام کاربری بسته به ساختار دیتابیس)
-            $mentionedUsers = $project->users()->whereIn('name', $usernames)->get();
             foreach ($mentionedUsers as $user) {
-                // کاربر خودش رو منشن کنه نیازی به نوتیفیکیشن نیست
-                if ($user->id !== Auth::id()) {
-                    // ارسال نوتیفیکیشن دیتابیس به کاربر منشن‌شده 
+                // خودش را منشن کرده؟ اعلان نمی‌خواهد
+                if ($user->id != Auth::id()) {
                     $user->notify(new UserMentionedNotification(Auth::user(), $task));
                 }
             }
@@ -64,22 +60,23 @@ class CommentController extends Controller
 
         return response()->json([
             'status'  => 'success',
-            'message' => 'کامنت با موفقیت ثبت شد و منشن‌ها بررسی شدند.',
+            'message' => 'کامنت با موفقیت ثبت شد.',
             'data'    => $comment->load('user:id,name'),
         ]);
     }
 
+    // ویرایش کامنت (فقط نویسنده)
     public function update(Request $request, Workspace $workspace, Project $project, Task $task, Comment $comment): JsonResponse
     {
-        $this->authorize('update', [$workspace,$project,$task,$comment]);
+        abort_if($comment->task_id !== $task->id, 404, 'کامنت مورد نظر یافت نشد.');
+        $this->authorize('update', $comment);
+
         $validated = $request->validate([
             'body' => ['required', 'string', 'max:1000'],
         ]);
 
-        $sanitizedBody = htmlspecialchars($validated['body'], ENT_QUOTES, 'UTF-8');
-
         $comment->update([
-            'body' => $sanitizedBody,
+            'body' => htmlspecialchars($validated['body'], ENT_QUOTES, 'UTF-8'),
         ]);
 
         return response()->json([
@@ -89,17 +86,11 @@ class CommentController extends Controller
         ]);
     }
 
-
-
+    // حذف کامنت (نویسنده یا کسی که اجازه دارد)
     public function destroy(Workspace $workspace, Project $project, Task $task, Comment $comment): JsonResponse
     {
-        $this->authorize('delete', [$workspace,$project,$task,$comment]);
-        if ($comment->task_id !== $task->id) {
-            return response()->json([
-                'status'  => 'error',
-                'message' => 'کامنت مورد نظر یافت نشد.',
-            ]);
-        }
+        abort_if($comment->task_id !== $task->id, 404, 'کامنت مورد نظر یافت نشد.');
+        $this->authorize('delete', $comment);
 
         $comment->delete();
 

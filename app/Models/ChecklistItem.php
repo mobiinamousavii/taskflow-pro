@@ -8,7 +8,8 @@ class ChecklistItem extends Model
 {
     protected $guarded = ['id'];
 
-    public function checklist(){
+    public function checklist()
+    {
         return $this->belongsTo(Checklist::class);
     }
 }

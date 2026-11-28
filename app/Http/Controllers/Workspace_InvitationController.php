@@ -16,74 +16,75 @@ use Illuminate\Validation\Rule;
 
 class Workspace_InvitationController extends Controller
 {
-public function store(Request $request, Workspace $workspace)
-{
-    $request->validate([
-        'email' => ['required', 'email'],
-        'role_id' => [
-            'required',
-            Rule::exists('roles', 'id')->where('workspace_id', $workspace->id)
-        ],
-    ]);
+    public function store(Request $request, Workspace $workspace)
+    {
+        $this->authorize('addmember', $workspace);
 
-    $userexists = $workspace->users()->where('email', $request->email)->exists();
-    if ($userexists) {
-        return response()->json([
-            'status' => 'error',
-            'message' => 'این کاربر هم اکنون عضو ورک اسپیس است',
+        $request->validate([
+            'email' => ['required', 'email'],
+            'role_id' => [
+                'required',
+                Rule::exists('roles', 'id')->where('workspace_id', $workspace->id)
+            ],
         ]);
-    }
 
-    $existinvitation = $workspace->invitations()
-        ->where('email', $request->email)
-        ->where('status', 'pending')
-        ->first();
-
-    if ($existinvitation) {
-        return response()->json([
-            'status' => 'error',
-            'message' => 'یک دعوت نامه قبلا برای این ایمیل ارسال شده',
-        ]);
-    }
-
-    try {
-        $invitation = DB::transaction(function () use ($request, $workspace) {
-            
-            $token = Str::random(40);
-
-            $invite = workspace_invitation::create([
-                'workspace_id' => $workspace->id,
-                'email' => $request->email,
-                'role_id' => $request->role_id,
-                'token' => $token,
-                'status' => 'pending',
-                'expires_at' => now()->addHours(72),
+        $userexists = $workspace->users()->where('email', $request->email)->exists();
+        if ($userexists) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'این کاربر هم اکنون عضو ورک اسپیس است',
             ]);
+        }
 
-            $user = User::where('email', $request->email)->first();
-            if ($user) {
-                $user->notify(new WorkspaceInvitationNotification($invite));
-            }
+        $existinvitation = $workspace->invitations()
+            ->where('email', $request->email)
+            ->where('status', 'pending')
+            ->first();
 
-            return $invite;
-        });
+        if ($existinvitation) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'یک دعوت نامه قبلا برای این ایمیل ارسال شده',
+            ], 422);
+        }
 
-        return response()->json([
-            'status' => 'success',
-            'message' => 'دعوت نامه با موفقیت ایجاد و به صف ارسال شد',
-            'data' => [
-                'invitation_token' => $invitation->token,
-                'expires_at' => $invitation->expires_at,
-            ]
-        ]);
+        try {
+            $invitation = DB::transaction(function () use ($request, $workspace) {
 
-    } catch (\Exception $e) {
-        return response()->json([
-            'status' => 'error',
-            'message' => 'خطا در ارسال دعوتنامه: ' . $e->getMessage(),
-        ]);
+                $token = Str::random(40);
+
+                $invite = workspace_invitation::create([
+                    'workspace_id' => $workspace->id,
+                    'email' => $request->email,
+                    'role_id' => $request->role_id,
+                    'token' => $token,
+                    'status' => 'pending',
+                    'expires_at' => now()->addHours(72),
+                ]);
+
+                $user = User::where('email', $request->email)->first();
+                if ($user) {
+                    $user->notify(new WorkspaceInvitationNotification($invite));
+                }
+
+                return $invite;
+            });
+
+            return response()->json([
+                'status' => 'success',
+                'message' => 'دعوت نامه با موفقیت ایجاد و به صف ارسال شد',
+                'data' => [
+                    'invitation_token' => $invitation->token,
+                    'expires_at' => $invitation->expires_at,
+                ]
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'خطا در ارسال دعوتنامه: ' . $e->getMessage(),
+            ]);
+        }
     }
-}
 
     public function accept(Request $request, $token)
     {
@@ -96,7 +97,7 @@ public function store(Request $request, Workspace $workspace)
             return response()->json([
                 'status' => 'error',
                 'message' => 'دعوت‌نامه نامعتبر است یا قبلاً استفاده شده است.'
-            ]);
+            ], 422);
         }
 
         // بررسی انقضای تاریخ دعوت‌نامه
@@ -107,7 +108,7 @@ public function store(Request $request, Workspace $workspace)
             return response()->json([
                 'status' => 'error',
                 'message' => 'تاریخ انقضای این دعوت‌نامه به پایان رسیده است.'
-            ]);
+            ], 422);
         }
         // بررسی امنیت و تطابق ایمیل
         $user = $request->user();
@@ -117,7 +118,7 @@ public function store(Request $request, Workspace $workspace)
             return response()->json([
                 'status' => 'error',
                 'message' => 'این دعوت‌نامه متعلق به حساب کاربری شما نیست.'
-            ]);
+            ], 422);
         }
 
         $workspace = $invitation->workspace;
@@ -138,8 +139,9 @@ public function store(Request $request, Workspace $workspace)
     }
 
     // وقتی دعوت رو حالت پندینگ قبل از اکسپت شدنه میشه لغوش کرد
-    public function destroy(workspace $workspace, workspace_invitation $invitation)
+    public function destroy(Request $request, workspace $workspace, workspace_invitation $invitation)
     {
+        $this->authorize('addmember', $workspace);
         //  بررسی اینکه آیا دعوت‌نامه هنوز معلقه یا  نه
         if ($invitation->status !== 'pending') {
             return response()->json([
@@ -157,4 +159,6 @@ public function store(Request $request, Workspace $workspace)
             'message' => 'دعوت‌نامه با موفقیت لغو شد.'
         ]);
     }
+
+    
 }

@@ -48,11 +48,20 @@ class DashboardController extends Controller
 
         return response()->json([
             'status' => 'success',
+            // 'data' => [
+            //     'My Tasks' => $myTasks->count(),
+            //     'Due Today' => $dueToday->count(),
+            //     'Overdue' => $overdue->count(),
+            //     'Completed This Week' => $completedThisWeek->count(),
+            //     'Time Logged This Week' => round($timeLoggedThisWeek / 60, 2) . ' hours',
+            // ]
+
+            // اینو موقع نوشتن تست عوض کردم
             'data' => [
-                'My Tasks' => $myTasks->count(),
-                'Due Today' => $dueToday->count(),
-                'Overdue' => $overdue->count(),
-                'Completed This Week' => $completedThisWeek->count(),
+                'My Tasks' => $myTasks,
+                'Due Today' => $dueToday,
+                'Overdue' => $overdue,
+                'Completed This Week' => $completedThisWeek,
                 'Time Logged This Week' => round($timeLoggedThisWeek / 60, 2) . ' hours',
             ]
         ]);
@@ -60,6 +69,7 @@ class DashboardController extends Controller
 
     public function projectdashboard(Request $request, Project $project)
     {
+        $this->authorize('view', $project);
         $tasks = $project->tasks()->with('status')->get();
         $totalTasks = $tasks->count();
 

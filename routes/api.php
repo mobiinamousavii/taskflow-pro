@@ -33,7 +33,6 @@ Route::prefix('v1')->middleware(['auth:sanctum'])->as('api.')->group(function ()
     Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllAsRead']);
     Route::get('/dashboard/personal', [DashboardController::class, 'personaldashboard']);
-    Route::get('/projects/{project}/dashboard', [DashboardController::class, 'projectdashboard']);
     Route::get('/workspaces', [WorkspaceController::class, 'index']);
     Route::post('/workspaces', [WorkspaceController::class, 'store']);
     Route::post('invitations/{token}/accept', [Workspace_InvitationController::class, 'accept']);
@@ -55,7 +54,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->as('api.')->scopeBindings()->gr
     Route::post('workspaces/{workspace}/invitations', [Workspace_InvitationController::class, 'store']);
     Route::delete('/workspaces/{workspace}/invitations/{invitation}', [Workspace_InvitationController::class, 'destroy']);
 
-    Route::apiResource('workspaces.projects', ProjectController::class)->only('show' , 'store' ,'update' ,'destroy' , '');
+    Route::apiResource('workspaces.projects', ProjectController::class)->only('show' , 'store' ,'update' ,'destroy' , 'index');
     Route::get('/workspaces/{workspace}/projects/{project}/members', [ProjectController::class, 'getmembers']);
     Route::post('/workspaces/{workspace}/projects/{project}/members', [ProjectController::class, 'addmembers']);
     Route::delete('/workspaces/{workspace}/projects/{project}/members', [ProjectController::class, 'removemembers']);
@@ -75,9 +74,9 @@ Route::prefix('v1')->middleware('auth:sanctum')->as('api.')->scopeBindings()->gr
 
     Route::apiResource('workspaces.projects.tasks.subtasks', SubtaskController::class)->only('index' , 'store','destroy');
 
-    Route::apiResource('workspaces.projects.tasks.comments', CommentController::class)->only('store' , 'destroy');
+    Route::apiResource('workspaces.projects.tasks.comments', CommentController::class)->only('store' , 'destroy' ,'update' ,'index');
 
-    Route::apiResource('workspaces.projects.tasks.attachments', AttachmentController::class)->only('store' ,'destroy');
+    Route::apiResource('workspaces.projects.tasks.attachments', AttachmentController::class)->only('index' ,'store' ,'destroy');
     Route::get('/workspaces/{workspace}/projects/{project}/tasks/{task}/attachments/{attachment}/download', [AttachmentController::class, 'download']);
 
     Route::apiResource('workspaces.projects.tasks.time_logs', Time_logController::class)->only('index' , 'store' , 'destroy');
@@ -88,6 +87,8 @@ Route::prefix('v1')->middleware('auth:sanctum')->as('api.')->scopeBindings()->gr
     Route::patch('/workspaces/{workspace}/projects/{project}/tasks/{task}/updateposition', [KanbanController::class, 'updateposition'])->name('tasks.updateposition');
 
     Route::get('/workspaces/{workspace}/projects/{project}/export_csv', [ProjectExportController::class, 'exportcsv']);
+
+    Route::get('/projects/{project}/dashboard', [DashboardController::class, 'projectdashboard']);
 
     Route::post('/logout', [ApiAuthController::class, 'logout']);
 });

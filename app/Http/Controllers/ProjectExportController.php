@@ -11,7 +11,7 @@ class ProjectExportController extends Controller
 {
     public function exportcsv(workspace $workspace, Project $project): StreamedResponse
     {
-
+        $this->authorize('export', $project);
         $fileName = 'project-' . $project->id . '-tasks-' . now()->format('Y-m-d') . '.csv';
 
         $tasks = $project->tasks()
@@ -27,21 +27,21 @@ class ProjectExportController extends Controller
         ];
 
         $columns = [
-            'Task', 
-            'Status', 
-            'Priority', 
-            'Assignee', 
-            'Estimated Time', 
-            'Logged Time', 
+            'Task',
+            'Status',
+            'Priority',
+            'Assignee',
+            'Estimated Time',
+            'Logged Time',
             'Deadline'
         ];
 
-        $callback = function() use ($tasks, $columns) {
+        $callback = function () use ($tasks, $columns) {
             $file = fopen('php://output', 'w');
-            
+
             // برای پشتیبانی از حروف فارسی در اکسل
-            fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
-            
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
+
             // درج هدر ستون‌ها
             fputcsv($file, $columns);
 

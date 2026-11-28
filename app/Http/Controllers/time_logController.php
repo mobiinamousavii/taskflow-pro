@@ -46,14 +46,14 @@ class Time_logController extends Controller
     // 
     public function store(Request $request, workspace $workspace, project $project, task $task)
     {
-        $this->authorize('create', $task);
+        $this->authorize('view', $task);
         $validated = $request->validate([
             'minutes' => 'required|integer|min:1',
             'description' => 'nullable|string|max:500',
             'logged_at' => 'nullable|date',
         ]);
 
-        $timeLog = $task->timeLogs()->create([
+        $timeLog = $task->timelogs()->create([
             'user_id' => Auth::id(),
             'minutes' => $validated['minutes'],
             'description' => $validated['description'] ?? null,
@@ -96,7 +96,7 @@ class Time_logController extends Controller
      */
     public function destroy(workspace $workspace, project $project, task $task, time_log $timeLog)
     {
-        $this->authorize('delete', $task);
+        $this->authorize('update', $task);
         $timeLog->delete();
 
         return response()->json([

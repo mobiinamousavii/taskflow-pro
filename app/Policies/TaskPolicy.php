@@ -5,69 +5,38 @@ namespace App\Policies;
 use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
-use App\Models\Workspace;
 
 class TaskPolicy
 {
-    /**
-     *
-     */
-    public function viewAny(User $user, Workspace $workspace, Project $project): bool
+    public function viewAny(User $user, Project $project): bool
     {
-        return $user->hasWorkspacePermission($workspace, 'view_tasks');
+        return $user->hasWorkspacePermission($project->workspace, 'view_task')
+            && $project->hasMember($user);
     }
 
-    /**
-     * 
-     */
-    public function view(User $user, Workspace $workspace, Project $project, Task $task): bool
+
+    public function create(User $user, Project $project): bool
     {
-        return $user->hasWorkspacePermission($workspace, 'view_tasks');
+        return $user->hasWorkspacePermission($project->workspace, 'create_task')
+            && $project->hasMember($user);
     }
 
-    /**
-     *  
-     */
-    public function create(User $user, Workspace $workspace, Project $project): bool
+    public function view(User $user, Task $task): bool
     {
-        return $user->hasWorkspacePermission($workspace, 'create_tasks');
+        return $user->hasWorkspacePermission($task->project->workspace, 'view_task')
+            && $task->project->hasMember($user);
     }
 
-    /**
-     * 
-     */
-    public function update(User $user, Workspace $workspace, Project $project, Task $task): bool
+    // ویرایش، جابه‌جایی، و تغییر زیرمجموعه‌های تسک
+    public function update(User $user, Task $task): bool
     {
-        return $user->hasWorkspacePermission($workspace, 'edit_tasks');
+        return $user->hasWorkspacePermission($task->project->workspace, 'edit_task')
+            && $task->project->hasMember($user);
     }
 
-    /**
-     *
-     */
-    public function delete(User $user,Workspace $workspace,Project $project, Task $task): bool
+    public function delete(User $user, Task $task): bool
     {
-        // dd('test');
-        // dd(
-        //     $user->id,
-        //     $task->project->workspace->id,
-        //     $user->hasWorkspacePermission($task->project->workspace, 'delete_task')
-        // );
-        return $user->hasWorkspacePermission($task->project->workspace, 'delete_task');
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, task $task): bool
-    {
-        return false;
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, task $task): bool
-    {
-        return false;
+        return $user->hasWorkspacePermission($task->project->workspace, 'delete_task')
+            && $task->project->hasMember($user);
     }
 }

@@ -22,9 +22,11 @@ class ProjectStatusController extends Controller
     }
 
     // اضافه کردن استاتوس جدید
+    // برای پالیسی استور این فانکشن اپدیت دادم چون
+    // ستون جدید بورد رو اضافه میکنه و این یکار تغییر تو پروژست نه ساختنش
     public function store(Request $request, workspace $workspace, Project $project)
     {
-        $this->authorize('create', $project);
+        $this->authorize('update', $project);
         $validated = $request->validate([
             'name'         => 'required|string|max:100',
             'is_completed' => 'nullable|boolean',
@@ -69,13 +71,13 @@ class ProjectStatusController extends Controller
     // موقعی که تسک داخل ستون استاتوساست نباید استاتوس حذف شه
     public function destroy(workspace $workspace, Project $project, $status)
     {
-        $this->authorize('delete', $project);
+        $this->authorize('update', $project);
         $status = $project->status()->findOrFail($status);
 
         if (Task::where('status_id', $status->id)->exists()) {
             return response()->json([
                 'message' => 'این وضعیت تسک دارد. اول تسک‌ها را به وضعیت دیگری ببرید.',
-            ]);
+            ],422);
         }
 
         $status->delete();

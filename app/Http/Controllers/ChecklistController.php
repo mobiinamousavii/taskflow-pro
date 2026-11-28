@@ -32,7 +32,7 @@ class ChecklistController extends Controller
      */
     public function store(Request $request, workspace $workspace, project $project, Task $task)
     {
-        $this->authorize('create', $task);
+        $this->authorize('update', $task);
         $data = $request->validate([
             'title' => 'required|string',
         ]);
@@ -86,7 +86,7 @@ class ChecklistController extends Controller
      */
     public function destroy(workspace $workspace, project $project, Task $task, Checklist $checklist)
     {
-        $this->authorize('delete', $task);
+        $this->authorize('update', $task);
         $checklist->delete();
         return response()->json([
             'message' => 'چک لیست با موفقیت حذف شد',

@@ -150,7 +150,6 @@ class TaskController extends Controller
             }
         }
 
-
         $validatedData = $request->validated();
         // اگه ستون عوض شد، تسک بره آخر ستون جدید
         if (isset($validatedData['status_id']) && $validatedData['status_id'] != $task->status_id) {

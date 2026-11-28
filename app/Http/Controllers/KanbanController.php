@@ -41,7 +41,7 @@ class KanbanController extends Controller
      */
     public function updatePosition(Request $request, Workspace $workspace, Project $project, Task $task)
     {
-        $this->authorize('update', $task);
+        $this->authorize('update', [$workspace, $project, $task]);
         $request->validate([
             'status_id' => [
                 'required',

@@ -13,10 +13,15 @@ class Attachment extends Model
         return $this->belongsTo(task::class);
     }
 
-    public function subtasks()
+       public function project()
     {
-        return $this->belongsTo(subtask::class);
+        return $this->belongsTo(project::class);
     }
+
+    // public function subtasks()
+    // {
+    //     return $this->belongsTo(subtask::class);
+    // }
 
         public function user()
     {

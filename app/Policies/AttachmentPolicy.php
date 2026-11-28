@@ -2,75 +2,36 @@
 
 namespace App\Policies;
 
+use App\Models\Attachment;
+use App\Models\Task;
 use App\Models\User;
-use App\Models\attachment;
-use App\Models\project;
-use App\Models\task;
-use App\Models\workspace;
-use Illuminate\Auth\Access\Response;
 
 class AttachmentPolicy
 {
-      private function workspace()
+    // آپلود: اجازه‌ی create_attachment و عضو بودن در پروژه‌ی تسک
+    public function create(User $user, Task $task): bool
     {
-        return request()->route('workspace');
-    }
-    /**
-     * Determine whether the user can view any models.
-     */
-    public function viewAny(User $user , workspace $workspace ,project $project , task $task): bool
-    {
-         return $user->hasWorkspacePermission($workspace , 'view_attachment');
+        return $user->hasWorkspacePermission($task->project->workspace, 'create_attachment')
+            && $task->project->hasMember($user);
     }
 
-    /**
-     * Determine whether the user can view the model.
-     */
-    public function view(User $user, attachment $attachment): bool
+    // حذف: آپلودکننده، یا کسی که delete_attachment دارد (و عضو پروژه است)
+    public function delete(User $user, Attachment $attachment): bool
     {
-        return false;
+        $project = $attachment->task->project;
+
+        $isUploader = $attachment->user_id == $user->id;
+        $canDelete = $user->hasWorkspacePermission($project->workspace, 'delete_attachment');
+
+        return ($isUploader || $canDelete) && $project->hasMember($user);
     }
 
-    /**
-     * Determine whether the user can create models.
-     */
-    public function create(User $user , workspace $workspace ,project $project, task $task): bool
+    // دانلود: اجازه‌ی download_attachment و عضو بودن در پروژه
+    public function download(User $user, Attachment $attachment): bool
     {
-         return $user->hasWorkspacePermission($workspace , 'create_attachment');
-    }
+        $project = $attachment->task->project;
 
-    /**
-     * Determine whether the user can update the model.  
-     */
-    public function update(User $user, attachment $attachment): bool
-    {
-         return false;
-    }
-
-    /**
-     * Determine whether the user can delete the model.
-     */
-    public function delete(User $user,workspace $workspace, project $project,task $task, attachment $attachment): bool
-    {
-       $workspace = $attachment->task->project->workspace;
-
-        return $user->id === $attachment->user_id || 
-               $user->hasWorkspacePermission($workspace, 'delete_attachment');
-    }
-
-    /**
-     * Determine whether the user can restore the model.
-     */
-    public function restore(User $user, attachment $attachment): bool
-    {
-        return false;
-    }
-
-    /**
-     * Determine whether the user can permanently delete the model.
-     */
-    public function forceDelete(User $user, attachment $attachment): bool
-    {
-        return false;
+        return $user->hasWorkspacePermission($project->workspace, 'download_attachment')
+            && $project->hasMember($user);
     }
 }

@@ -33,20 +33,19 @@ class Task_DependenciesController extends Controller
      */
     public function store(Request $request, workspace $workspace, project $project, task $task)
     {
-        $this->authorize('create', $task);
+        $this->authorize('update', $task);
+
         $data = $request->validate([
             'depends_on_task_id' => [
                 'required',
-                Rule::exists('tasks', 'id')->where('project_id', $project->id),
-            ]
+                Rule::exists('tasks', 'id')->where('project_id', $task->project_id),
+                Rule::notIn([$task->id]),
+                Rule::unique('task_dependencies', 'depends_on_task_id')->where('task_id', $task->id),
+            ],
         ]);
-        if ($task->id == $data['depends_on_task_id']) {
-            return response()->json([
-                'message' => 'هیچ تسکی نمیتواند به خودش وابسته باشد',
-            ]);
-        }
-        // dd("testing");
-        $task->dependencies()->syncWithoutDetaching([(int) $data['depends_on_task_id']]);
+
+        $task->dependencies()->attach((int) $data['depends_on_task_id']);
+
         return response()->json([
             'status' => 'success',
             'message' => 'وابستگی با موفقیت ثبت شد',
@@ -83,7 +82,7 @@ class Task_DependenciesController extends Controller
      */
     public function destroy(workspace $workspace, project $project, task $task, $dependency)
     {
-        $this->authorize('delete', $task);
+        $this->authorize('update', $task);
         // اگه بخام بر اساس تسک ایدی پاک کنم
         // $task->dependencies()->detach($dependency);
 

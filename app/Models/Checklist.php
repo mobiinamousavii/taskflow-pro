@@ -3,17 +3,21 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class Checklist extends Model
 {
+    use HasFactory;
     protected $guarded = ['id'];
     protected $appends = ['progress']; // برای اینکه درصد پیشرفت  JSON خروجی بشه
 
-    public function tasks(){
+    public function task()
+    {
         return $this->belongsTo(task::class);
     }
 
-    public function items(){
+    public function items()
+    {
         return $this->hasMany(ChecklistItem::class);
     }
 

@@ -8,10 +8,6 @@ use Illuminate\Auth\Access\Response;
 
 class WorkspacePolicy
 {
-    private function workspace()
-    {
-        return request()->route('workspace');
-    }
     /**
      * Determine whether the user can view any models.
      */

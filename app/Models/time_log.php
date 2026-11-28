@@ -10,7 +10,7 @@ class time_log extends Model
 
     public function task()
     {
-        return $this->belongsTo(time_log::class);
+        return $this->belongsTo(task::class);
     }
 
     public function user()

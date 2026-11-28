@@ -59,6 +59,6 @@ class RoleController extends Controller
         return response()->json([
             'status' => 'success',
             'roles' => $roles
-        ]);
+        ]); 
     }
 }

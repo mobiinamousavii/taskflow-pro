@@ -3,9 +3,11 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 
 class project extends Model
 {
+    use HasFactory;
     protected $guarded = ['id'];
 
     protected $casts = [
@@ -28,18 +30,29 @@ class project extends Model
         return $this->belongsTo(workspace::class, 'workspace_id');
     }
 
-       public function status()
+    public function status()
     {
         return $this->hasMany(project_status::class);
     }
-    
+
     public function members()
     {
-        return $this->belongsToMany(User::class, 'project_users' , 'project_id' , 'user_id')->withPivot('role_id')->withTimestamps();
+        return $this->belongsToMany(User::class, 'project_users', 'project_id', 'user_id')->withPivot('role_id')->withTimestamps();
     }
 
     public function users()
     {
-        return $this->belongsToMany(User::class, 'project_users' , 'project_id' , 'user_id')->withPivot('role_id')->withTimestamps();
+        return $this->belongsToMany(User::class, 'project_users', 'project_id', 'user_id')->withPivot('role_id')->withTimestamps();
     }
+
+
+    // موقع نوشتن تست اضافه کردم
+    public function hasMember($user): bool
+    {
+        return $this->workspace->owner_id == $user->id
+            || $this->created_by == $user->id
+            || $this->users()->where('users.id', $user->id)->exists();
+    }
+    // یه سوالو جواب میده ایا کاربر عضو این پروژه هست یا نه
+
 }

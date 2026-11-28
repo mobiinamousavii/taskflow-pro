@@ -163,7 +163,7 @@ class WorkspaceController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'این کاربر قبلاً عضو ورک‌اسپیس شده است.'
-            ]);
+            ],422);
         }
 
         $role = Role::where('workspace_id', $workspace->id)
@@ -173,8 +173,8 @@ class WorkspaceController extends Controller
         if (!$role) {
             return response()->json([
                 'status' => 'error',
-                'message' => 'رول مشخص شده برای این ورک‌اسپیس معتبر نیست.'
-            ]);
+                'message' => 'رول مشخص شده برای این ورک اسپیس معتبر نیست',
+            ], 422);
         }
 
         $workspace->users()->attach($userToAdd->id, [

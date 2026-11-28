@@ -35,7 +35,7 @@ class SubtaskController extends Controller
      */
     public function store(Request $request, workspace $workspace, project $project, task $task)
     {
-        $this->authorize('create', $task);
+        $this->authorize('update', $task);
         $data = $request->validate([
             'title' => 'required|string',
         ]);
@@ -92,7 +92,7 @@ class SubtaskController extends Controller
      */
     public function destroy(workspace $workspace, project $project, task $task, subtask $subtask)
     {
-        $this->authorize('delete', $task);
+        $this->authorize('update', $task);
         $subtask->delete();
         return response()->json([
             'message' => 'ساب تسک با موفقیت حذف شد',
