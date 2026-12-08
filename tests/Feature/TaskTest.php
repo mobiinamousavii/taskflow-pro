@@ -44,13 +44,13 @@ class TaskTest extends TestCase
         return $this->tasksUrl() . "/{$task->id}";
     }
 
-    // فقط مجوز مشاهده دارد، عضو پروژه است
+    // فقط مجوز مشاهده داره عضو پروژه 
     private function viewer(): User
     {
         return $this->makeMember($this->workspace, ['view_task'], $this->project);
     }
 
-    // همه‌ی مجوزهای تسک را دارد، عضو پروژه است
+    // همه‌ی مجوزهای تسک رو داره، عضو پروژه 
     private function editor(): User
     {
         return $this->makeMember(
@@ -60,7 +60,7 @@ class TaskTest extends TestCase
         );
     }
 
-    // همه‌ی مجوزهای تسک را دارد، ولی عضو این پروژه نیست
+    // همه‌ی مجوزهای تسک رو داره، ولی عضو این پروژه نیست
     private function outsider(): User
     {
         return $this->makeMember(
@@ -69,7 +69,7 @@ class TaskTest extends TestCase
         );
     }
 
-    // فقط مجوز ورک‌اسپیس دارد (نه مجوز تسک)، عضو پروژه است
+    // فقط مجوز ورک‌اسپیس داره (نه مجوز تسک)، عضو پروژه 
     private function workspaceEditor(): User
     {
         return $this->makeMember(
@@ -152,7 +152,7 @@ class TaskTest extends TestCase
             ->assertJsonCount(1, 'data');
     }
 
-    // کاملاً غیرعضو: هیچ ورک‌اسپیسی ندارد
+    // کاملاً غیرعضو: هیچ ورک‌اسپیسی نداره
     public function test_stranger_without_any_workspace_cannot_list_tasks(): void
     {
         $this->makeTask($this->project, $this->owner);
@@ -161,7 +161,7 @@ class TaskTest extends TestCase
         $this->getJson($this->tasksUrl())->assertForbidden();
     }
 
-    // عضو ورک‌اسپیس دیگری است، نه این یکی
+    // عضو ورک‌اسپیس دیگه ایه  نه این یکی
     public function test_member_of_other_workspace_cannot_list_tasks(): void
     {
         $this->makeTask($this->project, $this->owner);
@@ -180,7 +180,7 @@ class TaskTest extends TestCase
         $this->getJson($this->tasksUrl())->assertForbidden();
     }
 
-    // عضو پروژه است، ولی مجوز مشاهده‌ی تسک ندارد
+    // عضو پروژه  ولی مجوز مشاهده‌ی تسک نداره
     public function test_project_member_without_view_task_cannot_list_tasks(): void
     {
         $this->makeTask($this->project, $this->owner);
@@ -270,7 +270,7 @@ class TaskTest extends TestCase
         $this->assertDatabaseMissing('tasks', ['title' => 'hack-outsider']);
     }
 
-    // فقط مجوز ورک‌اسپیس دارد؛ نباید تسک بسازد
+    // فقط مجوز ورک‌اسپیس داه نباید تسک بسازه
     public function test_workspace_editor_without_task_permission_cannot_create_task(): void
     {
         Sanctum::actingAs($this->workspaceEditor());
@@ -451,7 +451,7 @@ class TaskTest extends TestCase
         $this->assertDatabaseMissing('tasks', ['title' => 'hack-stranger']);
     }
 
-    // فقط edit_workspace دارد؛ نباید تسک را ویرایش کند
+    // فقط edit_workspace داره نباید تسک رو ویرایش کنه
     public function test_workspace_editor_without_task_permission_cannot_update_task(): void
     {
         $task = $this->makeTask($this->project, $this->owner);
@@ -494,7 +494,7 @@ class TaskTest extends TestCase
         $this->assertNull($task->fresh()->completed_at);
     }
 
-    // ویرایش توضیحات تسک تمام‌شده، تاریخ تکمیل را عوض نمی‌کند
+    // ویرایش توضیحات تسک تموم شده تاریخ تکمیل رو عوض نمیکنه
     public function test_editing_description_keeps_completed_at(): void
     {
         $oldDate = now()->subDays(7)->startOfSecond();
@@ -580,7 +580,7 @@ class TaskTest extends TestCase
         $this->assertDatabaseHas('tasks', ['id' => $task->id]);
     }
 
-    // فقط delete_workspace دارد؛ نباید تسک را حذف کند
+    // فقط delete_workspace داره نباید تسک رو حذف کنه
     public function test_workspace_editor_without_task_permission_cannot_delete_task(): void
     {
         $task = $this->makeTask($this->project, $this->owner);

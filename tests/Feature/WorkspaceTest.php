@@ -16,8 +16,8 @@ class WorkspaceTest extends TestCase
 {
     use RefreshDatabase, BuildsWorkspace;
 
-    // متد کمکی برای ساخت رول و پرمیشن
-    protected function createUserWithPermission($workspace, $permissionName)
+    // ساخت کاربر عادی  با پرمیشن مشخص در ورک‌اسپیس
+    protected function memberWithPermission(Workspace $workspace, string $permissionName): User
     {
         $user = User::factory()->create();
 
@@ -27,71 +27,79 @@ class WorkspaceTest extends TestCase
         );
 
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-
         $role->permissions()->attach($permission->id, ['workspace_id' => $workspace->id]);
-
         $workspace->users()->attach($user->id, ['role_id' => $role->id]);
 
         return $user;
     }
 
-    // لیست ورک اسپیس های کاربران
-    public function test_user_can_get_list_of_their_workspaces()
+    // ساخت کاربر عضو بدون پرمیشن
+    protected function memberWithoutPermission(Workspace $workspace): User
     {
         $user = User::factory()->create();
-        $workspace = Workspace::factory()->create(['owner_id' => $user->id]);
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
         $workspace->users()->attach($user->id, ['role_id' => $role->id]);
 
-        Sanctum::actingAs($user);
-        $response = $this->getJson('/api/v1/workspaces');
-
-        $response->assertStatus(200)
-            ->assertJsonStructure([
-                'status',
-                'data' => [
-                    '*' => ['id', 'name', 'projects_count'],
-                ],
-            ]);
+        return $user;
     }
 
-    // استور ورک اسپیس و اینکه نقش مالک درست اجرا میشه یا نه
-    public function test_user_can_create_workspace_and_assigned_as_owner()
+    // 1. index: لیست ورک‌اسپیس‌های خود کاربر (بدون نمایش ورک‌اسپیس بقیه)
+    public function test_user_gets_only_their_own_workspaces(): void
+    {
+        $user = User::factory()->create();
+        $myWorkspace = Workspace::factory()->create();
+        $role = Role::factory()->create(['workspace_id' => $myWorkspace->id]);
+        $myWorkspace->users()->attach($user->id, ['role_id' => $role->id]);
+
+        // ورک‌اسپیس دیگه ای که این کاربر عضوش نیست
+        Workspace::factory()->create();
+
+        Sanctum::actingAs($user);
+        $this->getJson('/api/v1/workspaces')
+            ->assertStatus(200)
+            ->assertJson(['status' => 'success'])
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $myWorkspace->id);
+    }
+
+    // 2. store: ساخت ورک‌اسپیس و ثبت سازنده با نقش owner
+    public function test_user_can_create_workspace_and_is_attached_as_owner(): void
     {
         $user = User::factory()->create();
 
         Sanctum::actingAs($user);
-        $response = $this->postJson('/api/v1/workspaces', [
+        $this->postJson('/api/v1/workspaces', [
             'name' => 'پروژه جدید من',
             'description' => 'توضیحات تست',
-        ]);
-
-        $response->assertStatus(200)
+        ])->assertStatus(200)
             ->assertJson(['status' => 'success']);
 
         $this->assertDatabaseHas('workspaces', [
             'name' => 'پروژه جدید من',
+            'description' => 'توضیحات تست',
             'owner_id' => $user->id,
         ]);
 
         $workspace = Workspace::where('name', 'پروژه جدید من')->first();
-        $this->assertDatabaseHas('roles', [
+        $ownerRole = Role::where('workspace_id', $workspace->id)->where('name', 'owner')->first();
+
+        $this->assertNotNull($ownerRole);
+        $this->assertDatabaseHas('workspace_users', [
             'workspace_id' => $workspace->id,
-            'name' => 'owner',
+            'user_id' => $user->id,
+            'role_id' => $ownerRole->id,
         ]);
     }
 
-    // وقتی اسم فرستاده نشه، اسم پیش‌فرض «ورک اسپیس جدید» ثبت میشه
-    public function test_create_workspace_uses_default_name_when_name_is_missing()
+    // 3. store: وقتی name ارسال نشه اسم دیفالت گذاشته میشه
+    public function test_create_workspace_uses_default_name_when_name_is_missing(): void
     {
         $user = User::factory()->create();
 
         Sanctum::actingAs($user);
-        $response = $this->postJson('/api/v1/workspaces', [
+        $this->postJson('/api/v1/workspaces', [
             'description' => 'بدون نام',
-        ]);
-
-        $response->assertStatus(200)
+        ])->assertStatus(200)
             ->assertJson(['status' => 'success']);
 
         $this->assertDatabaseHas('workspaces', [
@@ -101,337 +109,224 @@ class WorkspaceTest extends TestCase
         ]);
     }
 
-    // کاربر این پرمیشنو داره
-    public function test_user_with_permission_can_view_workspace()
+    // 4. show: دیدن ورک‌اسپیس با پرمیشن، بدون پرمیشن و غیرعضو
+    public function test_show_workspace_permissions(): void
     {
         $workspace = Workspace::factory()->create();
-        $user = $this->createUserWithPermission($workspace, 'view_workspaces');
+        $authorized = $this->memberWithPermission($workspace, 'view_workspaces');
+        $unauthorized = $this->memberWithoutPermission($workspace);
+        $stranger = User::factory()->create();
 
-        Sanctum::actingAs($user);
-        $response = $this->getJson("/api/v1/workspaces/{$workspace->id}");
+        Sanctum::actingAs($authorized);
+        $this->getJson("/api/v1/workspaces/{$workspace->id}")
+            ->assertStatus(200)
+            ->assertJson(['status' => 'success']);
 
-        $response->assertStatus(200);
+        Sanctum::actingAs($unauthorized);
+        $this->getJson("/api/v1/workspaces/{$workspace->id}")->assertStatus(403);
+
+        Sanctum::actingAs($stranger);
+        $this->getJson("/api/v1/workspaces/{$workspace->id}")->assertStatus(403);
     }
 
-    // کاربر عضو ورک اسپیسه ولی این پرمیشنو نداره
-    public function test_user_without_permission_cannot_view_workspace()
+    // 5. update: ویرایش ورک‌اسپیس با پرمیشن، بدون پرمیشن و غیرعضو
+    public function test_update_workspace_permissions(): void
     {
         $workspace = Workspace::factory()->create();
-        $user = User::factory()->create();
-        $workspace->users()->attach($user->id, ['role_id' => Role::factory()->create(['workspace_id' => $workspace->id])->id]);
+        $authorized = $this->memberWithPermission($workspace, 'edit_workspaces');
+        $unauthorized = $this->memberWithoutPermission($workspace);
+        $stranger = User::factory()->create();
 
-        Sanctum::actingAs($user);
-        $response = $this->getJson("/api/v1/workspaces/{$workspace->id}");
-
-        $response->assertStatus(403);
-    }
-
-    public function test_user_with_permission_can_update_workspace()
-    {
-        $workspace = Workspace::factory()->create();
-        $user = $this->createUserWithPermission($workspace, 'edit_workspaces');
-
-        Sanctum::actingAs($user);
-        $response = $this->putJson("/api/v1/workspaces/{$workspace->id}", [
-            'name' => 'اسم جدید',
-        ]);
-
-        $response->assertStatus(200);
+        Sanctum::actingAs($authorized);
+        $this->putJson("/api/v1/workspaces/{$workspace->id}", ['name' => 'اسم جدید'])
+            ->assertStatus(200)
+            ->assertJson(['status' => 'success']);
         $this->assertDatabaseHas('workspaces', ['id' => $workspace->id, 'name' => 'اسم جدید']);
+
+        Sanctum::actingAs($unauthorized);
+        $this->putJson("/api/v1/workspaces/{$workspace->id}", ['name' => 'اسم هک شده'])
+            ->assertStatus(403);
+
+        Sanctum::actingAs($stranger);
+        $this->putJson("/api/v1/workspaces/{$workspace->id}", ['name' => 'اسم هک شده'])
+            ->assertStatus(403);
     }
 
-    public function test_user_without_permission_cannot_update_workspace()
+    // 6. destroy: حذف ورک‌اسپیس با پرمیشن، بدون پرمیشن و غیرعضو
+    public function test_delete_workspace_permissions(): void
     {
         $workspace = Workspace::factory()->create();
-        $user = User::factory()->create();
-        $workspace->users()->attach($user->id, ['role_id' => Role::factory()->create(['workspace_id' => $workspace->id])->id]);
+        $authorized = $this->memberWithPermission($workspace, 'delete_workspaces');
+        $unauthorized = $this->memberWithoutPermission($workspace);
+        $stranger = User::factory()->create();
 
-        Sanctum::actingAs($user);
-        $response = $this->putJson("/api/v1/workspaces/{$workspace->id}", [
-            'name' => 'اسم هک شده',
-        ]);
+        Sanctum::actingAs($unauthorized);
+        $this->deleteJson("/api/v1/workspaces/{$workspace->id}")->assertStatus(403);
 
-        $response->assertStatus(403);
-        $this->assertDatabaseMissing('workspaces', ['id' => $workspace->id, 'name' => 'اسم هک شده']);
-    }
+        Sanctum::actingAs($stranger);
+        $this->deleteJson("/api/v1/workspaces/{$workspace->id}")->assertStatus(403);
 
-    public function test_user_with_permission_can_delete_workspace()
-    {
-        $workspace = Workspace::factory()->create();
-        $user = $this->createUserWithPermission($workspace, 'delete_workspaces');
-
-        Sanctum::actingAs($user);
-        $response = $this->deleteJson("/api/v1/workspaces/{$workspace->id}");
-
-        $response->assertStatus(200);
+        Sanctum::actingAs($authorized);
+        $this->deleteJson("/api/v1/workspaces/{$workspace->id}")
+            ->assertStatus(200)
+            ->assertJson(['status' => 'success']);
         $this->assertDatabaseMissing('workspaces', ['id' => $workspace->id]);
     }
 
-    public function test_user_without_permission_cannot_delete_workspace()
+    // 7. members: لیست اعضای ورک‌اسپیس
+    public function test_view_workspace_members_permissions(): void
     {
         $workspace = Workspace::factory()->create();
-        $user = User::factory()->create();
-        $workspace->users()->attach($user->id, ['role_id' => Role::factory()->create(['workspace_id' => $workspace->id])->id]);
+        $authorized = $this->memberWithPermission($workspace, 'view_workspaces');
+        $unauthorized = $this->memberWithoutPermission($workspace);
+        $stranger = User::factory()->create();
 
-        Sanctum::actingAs($user);
-        $response = $this->deleteJson("/api/v1/workspaces/{$workspace->id}");
-
-        $response->assertStatus(403);
-        $this->assertDatabaseHas('workspaces', ['id' => $workspace->id]);
-    }
-
-    // کاربر با پرمیشن لیست اعضارو ببینه
-    public function test_authorized_user_can_view_workspace_members()
-    {
-        $workspace = Workspace::factory()->create();
-        $user = $this->createUserWithPermission($workspace, 'view_workspaces');
-
-        Sanctum::actingAs($user);
-        $response = $this->getJson("/api/v1/workspaces/{$workspace->id}/members");
-
-        $response->assertStatus(200)
+        Sanctum::actingAs($authorized);
+        $this->getJson("/api/v1/workspaces/{$workspace->id}/members")
+            ->assertStatus(200)
             ->assertJsonStructure(['status', 'data']);
+
+        Sanctum::actingAs($unauthorized);
+        $this->getJson("/api/v1/workspaces/{$workspace->id}/members")->assertStatus(403);
+
+        Sanctum::actingAs($stranger);
+        $this->getJson("/api/v1/workspaces/{$workspace->id}/members")->assertStatus(403);
     }
 
-    // کاربر با پرمیشن بتونه عضو بیاره داخل ورک اسپیس
-    public function test_user_with_permission_can_add_member_to_workspace()
+    // 8. addmember: افزودن عضو با role_id و بررسی خطاها
+    public function test_add_member_to_workspace_and_validations(): void
     {
         $workspace = Workspace::factory()->create();
-        $admin = $this->createUserWithPermission($workspace, 'add_member');
+        $otherWorkspace = Workspace::factory()->create();
+
+        $admin = $this->memberWithPermission($workspace, 'add_member');
+        $unauthorized = $this->memberWithoutPermission($workspace);
+        $stranger = User::factory()->create();
 
         $role = Role::factory()->create(['workspace_id' => $workspace->id, 'name' => 'member']);
+        $otherRole = Role::factory()->create(['workspace_id' => $otherWorkspace->id]);
         $userToAdd = User::factory()->create();
 
-        Sanctum::actingAs($admin);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
+        // کاربر بدون پرمیشن و غیرعضو نباید بتونن عضو اضافه کنن
+        Sanctum::actingAs($unauthorized);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
             'email' => $userToAdd->email,
             'role_id' => $role->id,
-        ]);
+        ])->assertStatus(403);
 
-        $response->assertStatus(200);
+        Sanctum::actingAs($stranger);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
+            'email' => $userToAdd->email,
+            'role_id' => $role->id,
+        ])->assertStatus(403);
+
+        // افزودن موفق توسط کاربر دارای پرمیشن
+        Sanctum::actingAs($admin);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
+            'email' => $userToAdd->email,
+            'role_id' => $role->id,
+        ])->assertStatus(200)
+            ->assertJson(['status' => 'success']);
 
         $this->assertDatabaseHas('workspace_users', [
             'workspace_id' => $workspace->id,
             'user_id' => $userToAdd->id,
             'role_id' => $role->id,
         ]);
-    }
 
-    public function test_user_without_permission_cannot_add_member_to_workspace()
-    {
-        $workspace = Workspace::factory()->create();
-        $normalUser = User::factory()->create();
-        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-        $workspace->users()->attach($normalUser->id, ['role_id' => $role->id]);
-        $userToAdd = User::factory()->create();
-
-        Sanctum::actingAs($normalUser);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
+        // عضو تکراری
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
             'email' => $userToAdd->email,
             'role_id' => $role->id,
-        ]);
+        ])->assertStatus(422)
+            ->assertJson([
+                'status' => 'error',
+                'message' => 'این کاربر قبلاً عضو ورک‌اسپیس شده است.',
+            ]);
 
-        $response->assertStatus(403);
-    }
-
-    // اگه رول فرستاده شده داخل ورک اسپیس نباشه
-    public function test_user_cannot_add_invalid_role_to_workspace()
-    {
-        $workspace = Workspace::factory()->create();
-        $otherWorkspace = Workspace::factory()->create();
-        $admin = $this->createUserWithPermission($workspace, 'add_member');
-        $otherRole = Role::factory()->create(['workspace_id' => $otherWorkspace->id]);
-        $userToAdd = User::factory()->create();
-
-        Sanctum::actingAs($admin);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
-            'email' => $userToAdd->email,
+        // رول متعلق به ورک‌اسپیس دیگه
+        $anotherUser = User::factory()->create();
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
+            'email' => $anotherUser->email,
             'role_id' => $otherRole->id,
-        ]);
-
-        $response->assertStatus(422)
+        ])->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
                 'message' => 'رول مشخص شده برای این ورک اسپیس معتبر نیست',
             ]);
     }
 
-    // کاربری که عضوه دوباره بخاد عضو شه
-    public function test_user_cannot_add_duplicate_member_to_workspace()
+    // 9. roles: مشاهده لیست نقش‌های ورک‌اسپیس
+    public function test_view_workspace_roles_permissions(): void
     {
         $workspace = Workspace::factory()->create();
-        $admin = $this->createUserWithPermission($workspace, 'add_member');
-        $role = Role::factory()->create(['workspace_id' => $workspace->id, 'name' => 'member']);
-        $existingMember = User::factory()->create();
-        $workspace->users()->attach($existingMember->id, ['role_id' => $role->id]);
+        $admin = $this->memberWithPermission($workspace, 'manage_roles');
+        $unauthorized = $this->memberWithoutPermission($workspace);
+        $stranger = User::factory()->create();
 
         Sanctum::actingAs($admin);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
-            'email' => $existingMember->email,
-            'role_id' => $role->id,
-        ]);
-
-        $response->assertStatus(422)
-            ->assertJson([
-                'status' => 'error',
-                'message' => 'این کاربر قبلاً عضو ورک‌اسپیس شده است.',
-            ]);
-    }
-
-    public function test_authorized_user_can_view_workspace_roles()
-    {
-        $workspace = Workspace::factory()->create();
-        $admin = $this->createUserWithPermission($workspace, 'manage_roles');
-
-        Sanctum::actingAs($admin);
-        $response = $this->getJson("/api/v1/workspaces/{$workspace->id}/roles");
-
-        $response->assertStatus(200)
+        $this->getJson("/api/v1/workspaces/{$workspace->id}/roles")
+            ->assertStatus(200)
             ->assertJsonStructure(['status', 'data']);
+
+        Sanctum::actingAs($unauthorized);
+        $this->getJson("/api/v1/workspaces/{$workspace->id}/roles")->assertStatus(403);
+
+        Sanctum::actingAs($stranger);
+        $this->getJson("/api/v1/workspaces/{$workspace->id}/roles")->assertStatus(403);
     }
 
-    // کاربر بدونه پرمیشن نتونه لیست رولارو ببینه
-    public function test_unauthorized_user_cannot_view_workspace_roles()
+    // 10. storeRole: ساخت نقش جدید، جلوگیری از تکرار و بررسی پرمیشن
+    public function test_store_role_in_workspace_and_validations(): void
     {
         $workspace = Workspace::factory()->create();
-        $normalUser = User::factory()->create();
-        $workspace->users()->attach($normalUser->id, ['role_id' => Role::factory()->create(['workspace_id' => $workspace->id])->id]);
-
-        Sanctum::actingAs($normalUser);
-        $response = $this->getJson("/api/v1/workspaces/{$workspace->id}/roles");
-
-        $response->assertStatus(403);
-    }
-
-    // با پرمیشن نقش جدید بسازه
-    public function test_user_with_permission_can_store_role_in_workspace()
-    {
-        $workspace = Workspace::factory()->create();
-        $admin = $this->createUserWithPermission($workspace, 'manage_roles');
-
+        $admin = $this->memberWithPermission($workspace, 'manage_roles');
+        $unauthorized = $this->memberWithoutPermission($workspace);
         $permission = Permission::firstOrCreate(['name' => 'task-create'], ['slug' => 'task-create']);
 
+        Sanctum::actingAs($unauthorized);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
+            'name' => 'hacker_role',
+            'permissions' => [$permission->id],
+        ])->assertStatus(403);
+
         Sanctum::actingAs($admin);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
+
+        // ساخت موفق
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
             'name' => 'project_manager',
             'label' => 'مدیر پروژه',
             'permissions' => [$permission->id],
-        ]);
-
-        $response->assertStatus(200)
+        ])->assertStatus(200)
             ->assertJson(['status' => 'success']);
 
-        $this->assertDatabaseHas('roles', [
-            'workspace_id' => $workspace->id,
-            'name' => 'project_manager',
-            'label' => 'مدیر پروژه',
-        ]);
-
         $role = Role::where('workspace_id', $workspace->id)->where('name', 'project_manager')->first();
+        $this->assertNotNull($role);
         $this->assertDatabaseHas('role_permissions', [
             'workspace_id' => $workspace->id,
             'role_id' => $role->id,
             'permission_id' => $permission->id,
         ]);
-    }
 
-    public function test_user_without_permission_cannot_store_role_in_workspace()
-    {
-        $workspace = Workspace::factory()->create();
-        $normalUser = User::factory()->create();
-        $workspace->users()->attach($normalUser->id, ['role_id' => Role::factory()->create(['workspace_id' => $workspace->id])->id]);
-        $permission = Permission::firstOrCreate(['name' => 'task-create'], ['slug' => 'task-create']);
-
-        Sanctum::actingAs($normalUser);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
-            'name' => 'hacker_role',
+        // نام تکراری در همین ورک‌اسپیس
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
+            'name' => 'project_manager',
             'permissions' => [$permission->id],
-        ]);
-
-        $response->assertStatus(403);
-    }
-
-    // ساختن رول تکراری تو ورک اسپیس
-    public function test_user_cannot_create_duplicate_role_in_same_workspace()
-    {
-        $workspace = Workspace::factory()->create();
-        $admin = $this->createUserWithPermission($workspace, 'manage_roles');
-
-        $permission = Permission::firstOrCreate(['name' => 'task-create'], ['slug' => 'task-create']);
-
-        Role::create([
-            'workspace_id' => $workspace->id,
-            'name' => 'tester',
-            'label' => 'تستر',
-        ]);
-
-        Sanctum::actingAs($admin);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
-            'name' => 'tester',
-            'label' => 'تستر',
-            'permissions' => [$permission->id],
-        ]);
-
-        $response->assertStatus(422)
+        ])->assertStatus(422)
             ->assertJsonValidationErrors(['name']);
-    }
 
-    // اگه ساختن رول بدون پرمیشن باشه خطای ولیدیت میگیره
-    public function test_store_role_fails_validation_without_permissions()
-    {
-        $workspace = Workspace::factory()->create();
-        $admin = $this->createUserWithPermission($workspace, 'manage_roles');
-
-        Sanctum::actingAs($admin);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
+        // بدون پرمیشن
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
             'name' => 'no_perm_role',
-        ]);
-
-        $response->assertStatus(422)
+        ])->assertStatus(422)
             ->assertJsonValidationErrors(['permissions']);
     }
 
-    // اینا مربوط به رول کنترلر و رول پرمیشن کنترلرن
-    // استور و ایندکس رول
-    public function test_role_controller_can_store_and_list_workspace_roles()
-    {
-        $workspace = Workspace::factory()->create();
-        $user = $this->createUserWithPermission($workspace, 'manage_roles');
-        $permission = Permission::firstOrCreate(['name' => 'task-view'], ['slug' => 'task-view']);
-
-        Sanctum::actingAs($user);
-        $storeResponse = $this->postJson("/api/v1/workspaces/{$workspace->id}/roles", [
-            'name' => 'viewer_role',
-            'label' => 'مشاهده‌گر',
-            'permissions' => [$permission->id],
-        ]);
-
-        $storeResponse->assertStatus(200)
-            ->assertJson(['status' => 'success']);
-
-        $this->assertDatabaseHas('roles', [
-            'workspace_id' => $workspace->id,
-            'name' => 'viewer_role',
-        ]);
-
-        $role = Role::where('workspace_id', $workspace->id)->where('name', 'viewer_role')->first();
-        $this->assertDatabaseHas('role_permissions', [
-            'workspace_id' => $workspace->id,
-            'role_id' => $role->id,
-            'permission_id' => $permission->id,
-        ]);
-
-        $indexResponse = $this->getJson("/api/v1/workspaces/{$workspace->id}/roles");
-        $indexResponse->assertStatus(200)
-            ->assertJson(['status' => 'success']);
-    }
-
-    // تست جایگزین شدن پرمیشن های جدید بجای قبلی
+    // 11. syncPermissions: جایگزین شدن پرمیشن‌های جدید به جای قبلی
     public function test_sync_permissions_replaces_old_permissions_for_role_in_workspace(): void
     {
-        [$owner, $workspace] = $this->makeWorkspace();
-        $admin = $this->makeMember($workspace, ['manage_roles']);
-
+        $workspace = Workspace::factory()->create();
+        $admin = $this->memberWithPermission($workspace, 'manage_roles');
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
 
         $oldPermission = Permission::firstOrCreate(['name' => 'old-perm'], ['slug' => 'old-perm']);
@@ -446,11 +341,9 @@ class WorkspaceTest extends TestCase
         ]);
 
         Sanctum::actingAs($admin);
-
-        $this->postJson(
-            "/api/v1/workspaces/{$workspace->id}/roles/{$role->id}/permissions",
-            ['permissions' => [$newPermission->id]]
-        )->assertStatus(200)
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/roles/{$role->id}/permissions", [
+            'permissions' => [$newPermission->id],
+        ])->assertStatus(200)
             ->assertJson(['status' => 'success']);
 
         $this->assertDatabaseHas('role_permissions', [

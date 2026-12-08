@@ -3,38 +3,48 @@
 namespace Tests\Feature;
 
 use App\Mail\WorkspaceInvitationMail;
+use App\Models\Permission;
+use App\Models\Role;
 use App\Models\User;
 use App\Models\Workspace;
-use App\Models\Role;
 use App\Models\workspace_invitation;
 use App\Notifications\WorkspaceInvitationNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
-use Tests\TestCase;
 use Tests\Concerns\BuildsWorkspace;
+use Tests\TestCase;
 
 class WorkspaceInvitationTest extends TestCase
 {
     use RefreshDatabase, BuildsWorkspace;
 
-    // ارسال موفق دعوت‌نامه به ایمیل غیرعضو در سیستم -> ایمیل در صف قرار می‌گیرد
-    public function test_owner_can_send_invitation_to_external_email_and_queues_mail(): void
+    private function memberWithAddPermission(Workspace $workspace): User
+    {
+        $user = User::factory()->create();
+        $permission = Permission::firstOrCreate(['name' => 'add_member'], ['slug' => 'add_member']);
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $role->permissions()->attach($permission->id, ['workspace_id' => $workspace->id]);
+        $workspace->users()->attach($user->id, ['role_id' => $role->id]);
+
+        return $user;
+    }
+
+    public function test_member_with_permission_can_invite_external_email_and_queues_mail(): void
     {
         Mail::fake();
         Notification::fake();
 
         [$owner, $workspace] = $this->makeWorkspace();
+        $inviter = $this->memberWithAddPermission($workspace);
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
 
-        Sanctum::actingAs($owner);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
+        Sanctum::actingAs($inviter);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
             'email' => 'test@example.com',
             'role_id' => $role->id,
-        ]);
-
-        $response->assertSuccessful()
+        ])->assertSuccessful()
             ->assertJson([
                 'status' => 'success',
                 'message' => 'دعوت نامه با موفقیت ایجاد و به صف ارسال شد',
@@ -43,76 +53,114 @@ class WorkspaceInvitationTest extends TestCase
         $this->assertDatabaseHas('workspace_invitations', [
             'workspace_id' => $workspace->id,
             'email' => 'test@example.com',
+            'role_id' => $role->id,
             'status' => 'pending',
         ]);
 
-        Mail::assertQueued(WorkspaceInvitationMail::class, function ($mail) {
-            return $mail->hasTo('test@example.com');
-        });
-
+        Mail::assertQueued(WorkspaceInvitationMail::class, fn ($mail) => $mail->hasTo('test@example.com'));
         Notification::assertNothingSent();
     }
 
-    // ارسال موفق دعوت‌نامه به کاربر موجود در سیستم -> نوتیفیکیشن ارسال می‌شود
-    public function test_owner_can_send_invitation_to_existing_user_and_sends_notification(): void
+    public function test_member_with_permission_can_invite_existing_user_and_sends_notification(): void
     {
         Mail::fake();
         Notification::fake();
 
         [$owner, $workspace] = $this->makeWorkspace();
+        $inviter = $this->memberWithAddPermission($workspace);
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
         $existingUser = User::factory()->create(['email' => 'existing@example.com']);
 
-        Sanctum::actingAs($owner);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
+        Sanctum::actingAs($inviter);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
             'email' => $existingUser->email,
             'role_id' => $role->id,
-        ]);
+        ])->assertSuccessful();
 
-        $response->assertSuccessful();
-
-        Notification::assertSentTo($existingUser, WorkspaceInvitationNotification::class);
+        Notification::assertSentTo([$existingUser], WorkspaceInvitationNotification::class);
         Mail::assertNothingQueued();
     }
 
-    // جلوگیری از ارسال تکراری دعوت‌نامه برای ایمیل و عدم ارسال مجدد ایمیل
-    public function test_owner_cannot_send_duplicate_invitation(): void
+    public function test_user_without_permission_cannot_send_invitation(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $normalUser = User::factory()->create();
+
+        Sanctum::actingAs($normalUser);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
+            'email' => 'test@example.com',
+            'role_id' => $role->id,
+        ])->assertStatus(403);
+    }
+
+    public function test_cannot_send_duplicate_pending_invitation(): void
     {
         Mail::fake();
 
         [$owner, $workspace] = $this->makeWorkspace();
+        $inviter = $this->memberWithAddPermission($workspace);
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-        $targetEmail = 'duplicate@example.com';
+        $payload = ['email' => 'duplicate@example.com', 'role_id' => $role->id];
 
-        Sanctum::actingAs($owner);
+        Sanctum::actingAs($inviter);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", $payload)->assertSuccessful();
 
-        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
-            'email' => $targetEmail,
-            'role_id' => $role->id,
-        ])->assertSuccessful();
-
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
-            'email' => $targetEmail,
-            'role_id' => $role->id,
-        ]);
-
-        $response->assertStatus(422)
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", $payload)
+            ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
                 'message' => 'یک دعوت نامه قبلا برای این ایمیل ارسال شده',
             ]);
 
-        // فقط یک بار باید ایمیل صف شده باشد
         Mail::assertQueuedCount(1);
     }
 
-    // کاربر دعوتو قبول کنه وضعیت دعوتنامه اکسپت میشه و کاربر با نقش تعیین شده عضو میشه
-    public function test_user_can_accept_invitation(): void
+    public function test_cannot_invite_existing_workspace_member(): void
+    {
+        Mail::fake();
+        Notification::fake();
+
+        [$owner, $workspace] = $this->makeWorkspace();
+        $inviter = $this->memberWithAddPermission($workspace);
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $existingMember = User::factory()->create(['email' => 'member@example.com']);
+        $workspace->users()->attach($existingMember->id, ['role_id' => $role->id]);
+
+        Sanctum::actingAs($inviter);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
+            'email' => $existingMember->email,
+            'role_id' => $role->id,
+        ])->assertSuccessful()
+            ->assertJson([
+                'status' => 'error',
+                'message' => 'این کاربر هم اکنون عضو ورک اسپیس است',
+            ]);
+
+        Mail::assertNothingQueued();
+        Notification::assertNothingSent();
+    }
+
+    public function test_invitation_rejects_role_from_another_workspace(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $inviter = $this->memberWithAddPermission($workspace);
+        [, $otherWorkspace] = $this->makeWorkspace();
+        $otherRole = Role::factory()->create(['workspace_id' => $otherWorkspace->id]);
+
+        Sanctum::actingAs($inviter);
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
+            'email' => 'x@example.com',
+            'role_id' => $otherRole->id,
+        ])->assertJsonValidationErrors(['role_id']);
+    }
+
+    public function test_user_can_accept_valid_invitation(): void
     {
         [$owner, $workspace] = $this->makeWorkspace();
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-
         $invitedUser = User::factory()->create(['email' => 'invited@example.com']);
+
         $invitation = workspace_invitation::create([
             'workspace_id' => $workspace->id,
             'email' => $invitedUser->email,
@@ -123,10 +171,8 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($invitedUser);
-
-        $response = $this->postJson("/api/v1/invitations/{$invitation->token}/accept");
-
-        $response->assertSuccessful()
+        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
+            ->assertSuccessful()
             ->assertJson([
                 'status' => 'success',
                 'message' => 'با موفقیت به ورک‌اسپیس ملحق شدید.',
@@ -144,12 +190,10 @@ class WorkspaceInvitationTest extends TestCase
         ]);
     }
 
-    // اگه تاریخ انقضای دعوتنامه گذشته باشه قبول نمیشه وضعیتشم اکسپایر میشه
     public function test_user_cannot_accept_expired_invitation(): void
     {
         [$owner, $workspace] = $this->makeWorkspace();
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-
         $invitedUser = User::factory()->create(['email' => 'expired@example.com']);
 
         $invitation = workspace_invitation::create([
@@ -158,14 +202,12 @@ class WorkspaceInvitationTest extends TestCase
             'role_id' => $role->id,
             'token' => 'expired-token-999',
             'status' => 'pending',
-            'expires_at' => now()->subHour(1),
+            'expires_at' => now()->subHour(),
         ]);
 
         Sanctum::actingAs($invitedUser);
-
-        $response = $this->postJson("/api/v1/invitations/{$invitation->token}/accept");
-
-        $response->assertStatus(422)
+        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
+            ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
                 'message' => 'تاریخ انقضای این دعوت‌نامه به پایان رسیده است.',
@@ -177,12 +219,10 @@ class WorkspaceInvitationTest extends TestCase
         ]);
     }
 
-    // کاربری که ایمیلش با ایمیل داخل دعوت‌نامه فرق داره نمیتونه دعوت‌نامه رو قبول کنه
     public function test_user_cannot_accept_invitation_belonging_to_another_email(): void
     {
         [$owner, $workspace] = $this->makeWorkspace();
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-
         $wrongUser = User::factory()->create(['email' => 'wrong@example.com']);
 
         $invitation = workspace_invitation::create([
@@ -195,83 +235,14 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($wrongUser);
-
-        $response = $this->postJson("/api/v1/invitations/{$invitation->token}/accept");
-
-        $response->assertStatus(422)
+        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
+            ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
                 'message' => 'این دعوت‌نامه متعلق به حساب کاربری شما نیست.',
             ]);
     }
 
-    // اونر دعوتنامه رو تو حالت پندینگ لغو میکنه
-    public function test_owner_can_cancel_pending_invitation(): void
-    {
-        [$owner, $workspace] = $this->makeWorkspace();
-        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-
-        $invitation = workspace_invitation::create([
-            'workspace_id' => $workspace->id,
-            'email' => 'cancel@example.com',
-            'role_id' => $role->id,
-            'token' => 'cancel-token-123',
-            'status' => 'pending',
-            'expires_at' => now()->addHours(72),
-        ]);
-
-        Sanctum::actingAs($owner);
-
-        $response = $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}");
-
-        $response->assertSuccessful()
-            ->assertJson([
-                'status' => 'success',
-                'message' => 'دعوت‌نامه با موفقیت لغو شد.',
-            ]);
-        $this->assertDatabaseHas('workspace_invitations', [
-            'id' => $invitation->id,
-            'status' => 'cancelled',
-        ]);
-    }
-
-    public function test_non_owner_cannot_cancel_invitation(): void
-    {
-        [$owner, $workspace] = $this->makeWorkspace();
-        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-        $randomUser = User::factory()->create();
-
-        $invitation = workspace_invitation::create([
-            'workspace_id' => $workspace->id,
-            'email' => 'test@example.com',
-            'role_id' => $role->id,
-            'token' => 'token-123',
-            'status' => 'pending',
-            'expires_at' => now()->addHours(72),
-        ]);
-
-        Sanctum::actingAs($randomUser);
-
-        $response = $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}");
-
-        $response->assertStatus(403);
-    }
-
-    // انتخاب رول ایدی متعلق به ورک‌اسپیسِ دیگه موقع ارسال دعوت‌نامه با خطای ولیدیت رد میشه
-    public function test_invitation_rejects_role_from_another_workspace(): void
-    {
-        [$owner, $workspace] = $this->makeWorkspace();
-        [, $otherWorkspace] = $this->makeWorkspace();
-        $otherRole = Role::factory()->create(['workspace_id' => $otherWorkspace->id]);
-
-        Sanctum::actingAs($owner);
-        $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
-            'email' => 'x@example.com',
-            'role_id' => $otherRole->id,
-        ])->assertJsonValidationErrors(['role_id']);
-    }
-
-    // دعوتنامه ای که وجود نداره یا وضعیتش پندینگ نیس قابل قبول شدن نیس
     public function test_user_cannot_accept_invalid_or_already_used_invitation(): void
     {
         [$owner, $workspace] = $this->makeWorkspace();
@@ -288,20 +259,50 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($user);
-
-        $response = $this->postJson('/api/v1/invitations/used-token-123/accept');
-
-        $response->assertStatus(422)
+        $this->postJson('/api/v1/invitations/used-token-123/accept')
+            ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
                 'message' => 'دعوت‌نامه نامعتبر است یا قبلاً استفاده شده است.',
             ]);
+
+        $this->postJson('/api/v1/invitations/non-existent-token/accept')
+            ->assertStatus(422);
     }
 
-    // دعوتنامه ای که پندینگ نیست قابل لغو شدن نیس
+    public function test_member_with_permission_can_cancel_pending_invitation(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $inviter = $this->memberWithAddPermission($workspace);
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+
+        $invitation = workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => 'cancel@example.com',
+            'role_id' => $role->id,
+            'token' => 'cancel-token-123',
+            'status' => 'pending',
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        Sanctum::actingAs($inviter);
+        $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}")
+            ->assertSuccessful()
+            ->assertJson([
+                'status' => 'success',
+                'message' => 'دعوت‌نامه با موفقیت لغو شد.',
+            ]);
+
+        $this->assertDatabaseHas('workspace_invitations', [
+            'id' => $invitation->id,
+            'status' => 'cancelled',
+        ]);
+    }
+
     public function test_cannot_cancel_non_pending_invitation(): void
     {
         [$owner, $workspace] = $this->makeWorkspace();
+        $inviter = $this->memberWithAddPermission($workspace);
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
 
         $invitation = workspace_invitation::create([
@@ -313,42 +314,32 @@ class WorkspaceInvitationTest extends TestCase
             'expires_at' => now()->addHours(72),
         ]);
 
-        Sanctum::actingAs($owner);
-
-        $response = $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}");
-
-        $response->assertSuccessful()
+        Sanctum::actingAs($inviter);
+        $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}")
+            ->assertSuccessful()
             ->assertJson([
                 'status' => 'error',
                 'message' => 'فقط دعوت‌نامه‌های معلق قابل لغو هستند.',
             ]);
     }
 
-    // کاربر قبلا عضو بوده دیگه ایمیل و نوتیفیکیشنی ارسال نمیشه
-    public function test_cannot_invite_user_who_is_already_workspace_member(): void
+    public function test_non_member_cannot_cancel_invitation(): void
     {
-        Mail::fake();
-        Notification::fake();
-
         [$owner, $workspace] = $this->makeWorkspace();
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
-        $existingMember = User::factory()->create(['email' => 'member@example.com']);
+        $randomUser = User::factory()->create();
 
-        $workspace->users()->attach($existingMember->id, ['role_id' => $role->id]);
-
-        Sanctum::actingAs($owner);
-        $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/invitations", [
-            'email' => $existingMember->email,
+        $invitation = workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => 'test@example.com',
             'role_id' => $role->id,
+            'token' => 'token-123',
+            'status' => 'pending',
+            'expires_at' => now()->addHours(72),
         ]);
 
-        $response->assertSuccessful()
-            ->assertJson([
-                'status' => 'error',
-                'message' => 'این کاربر هم اکنون عضو ورک اسپیس است',
-            ]);
-
-        Mail::assertNothingQueued();
-        Notification::assertNothingSent();
+        Sanctum::actingAs($randomUser);
+        $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}")
+            ->assertStatus(403);
     }
 }
