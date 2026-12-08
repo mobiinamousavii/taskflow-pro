@@ -13,6 +13,13 @@ class NotificationTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config(['queue.default' => 'sync']);
+    }
+
     private function makeNotification(User $user, bool $read = false): string
     {
         $id = (string) Str::uuid();
@@ -39,7 +46,7 @@ class NotificationTest extends TestCase
             ->count();
     }
 
-    // مهمان 
+    // مهمان
 
     public function test_guest_cannot_access_notifications(): void
     {
@@ -47,7 +54,7 @@ class NotificationTest extends TestCase
         $this->getJson('/api/v1/notifications/unread')->assertUnauthorized();
     }
 
-    // لیست اعلان‌ها 
+    // لیست اعلان‌ها
 
     public function test_index_returns_all_own_notifications_and_unread_count(): void
     {
@@ -80,7 +87,7 @@ class NotificationTest extends TestCase
             ->assertJsonPath('notifications.total', 1);
     }
 
-    //اعلان‌های خوانده‌نشده (unread)
+    // اعلان‌های خوانده‌نشده (unread)
 
     public function test_unread_returns_only_unread_notifications(): void
     {
@@ -96,7 +103,7 @@ class NotificationTest extends TestCase
             ->assertJsonCount(2, 'notifications');
     }
 
-    //علامت‌زدن یک اعلان (markAsRead)
+    // علامت‌زدن یک اعلان (markAsRead)
 
     public function test_user_can_mark_single_notification_as_read(): void
     {

@@ -318,4 +318,54 @@ class CommentTest extends TestCase
 
         $this->assertDatabaseHas('comments', ['id' => $comment->id]);
     }
+
+
+    public function test_removed_project_member_cannot_update_own_comment(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $project = $this->makeProject($workspace, $owner);
+        $task = $this->makeTask($project, $owner);
+        $author = $this->makeMember($workspace, ['edit_comment', 'create_comment'], $project);
+        $comment = Comment::create(['task_id' => $task->id, 'user_id' => $author->id, 'body' => 'x']);
+
+        $project->users()->detach($author->id);
+
+        Sanctum::actingAs($author);
+        $this->putJson("/api/v1/workspaces/{$workspace->id}/projects/{$project->id}/tasks/{$task->id}/comments/{$comment->id}", [
+            'body' => 'ویرایش',
+        ])->assertForbidden();
+    }
+
+    public function test_removed_project_member_cannot_delete_own_comment(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $project = $this->makeProject($workspace, $owner);
+        $task = $this->makeTask($project, $owner);
+        $author = $this->makeMember($workspace, ['delete_comment', 'create_comment'], $project);
+        $comment = Comment::create(['task_id' => $task->id, 'user_id' => $author->id, 'body' => 'x']);
+
+        $project->users()->detach($author->id);
+
+        Sanctum::actingAs($author);
+        $this->deleteJson("/api/v1/workspaces/{$workspace->id}/projects/{$project->id}/tasks/{$task->id}/comments/{$comment->id}")
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('comments', ['id' => $comment->id]);
+    }
+
+    public function test_removed_workspace_member_cannot_delete_own_comment(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $project = $this->makeProject($workspace, $owner);
+        $task = $this->makeTask($project, $owner);
+        $author = $this->makeMember($workspace, ['delete_comment', 'create_comment'], $project);
+        $comment = Comment::create(['task_id' => $task->id, 'user_id' => $author->id, 'body' => 'x']);
+
+        $workspace->users()->detach($author->id);
+        $project->users()->detach($author->id);
+
+        Sanctum::actingAs($author);
+        $this->deleteJson("/api/v1/workspaces/{$workspace->id}/projects/{$project->id}/tasks/{$task->id}/comments/{$comment->id}")
+            ->assertForbidden();
+    }
 }

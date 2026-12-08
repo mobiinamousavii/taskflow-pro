@@ -35,7 +35,7 @@ class workspace extends Model
       return $this->belongsToMany(User::class, 'workspace_user')->withPivot('role')->withTimestamps();
    }
 
-    public function invitations()
+   public function invitations()
    {
       return $this->hasMany(workspace_invitation::class);
    }
@@ -45,4 +45,12 @@ class workspace extends Model
       return $this->hasMany(project_status::class);
    }
 
+
+   // برای حذف شدن اتچمنت از روی دیسکه بعد اینکه تو دیتابیس حذف شد باید از دیسکم حذف شه
+   protected  static function booted(): void
+   {
+      static::deleting(function (workspace $workspace) {
+         $workspace->projects->each->delete();
+      });
+   }
 }

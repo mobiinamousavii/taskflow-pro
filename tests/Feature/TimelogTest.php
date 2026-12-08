@@ -36,13 +36,13 @@ class TimeLogTest extends TestCase
     // عضو پروژه‌ای که فقط تسکو میبینه
     private function viewer(): User
     {
-        return $this->makeMember($this->workspace, ['view_task'], $this->project);
+        return $this->makeMember($this->workspace, ['view_task', 'view_time_log' ,'create_time_log'], $this->project);
     }
 
     // عضو پروژه‌ای که میتونه تسک  ویرایش کنه
     private function editor(): User
     {
-        return $this->makeMember($this->workspace, ['view_task', 'edit_task'], $this->project);
+        return $this->makeMember($this->workspace, ['view_task', 'edit_task' ,'view_time_log','create_time_log' ,'delete_time_log'], $this->project);
     }
 
     //    ثبت زمان   -    استور

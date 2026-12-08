@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Resources\ActivityLog\ActivityLogIndexResource;
 use App\Models\project;
 use App\Models\task;
 use App\Models\workspace;
@@ -25,7 +26,7 @@ class Activity_logController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'تایم‌لاین فعالیت‌ها با موفقیت دریافت شد.',
-            'data' => $activities
+            'data'    => ActivityLogIndexResource::collection($activities),
         ]);
     }
 

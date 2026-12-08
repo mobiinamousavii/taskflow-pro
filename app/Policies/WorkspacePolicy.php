@@ -21,7 +21,7 @@ class WorkspacePolicy
      */
     public function view(User $user, workspace $workspace): bool
     {
-        return $user->hasWorkspacePermission($workspace, 'view_workspaces');
+        return $user->hasWorkspacePermission($workspace, 'view_workspace');
     }
 
     /**
@@ -37,7 +37,7 @@ class WorkspacePolicy
      */
     public function update(User $user, workspace $workspace): bool
     {
-           return $user->hasWorkspacePermission($workspace, 'edit_workspaces');
+           return $user->hasWorkspacePermission($workspace, 'edit_workspace');
     }
 
     /**
@@ -46,7 +46,7 @@ class WorkspacePolicy
     public function delete(User $user, workspace $workspace): bool
     {
         // dd('inside policy');
-        return $user->hasWorkspacePermission($workspace, 'delete_workspaces');
+        return $user->hasWorkspacePermission($workspace, 'delete_workspace');
     }
 
 

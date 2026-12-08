@@ -5,7 +5,7 @@ namespace App\Http\Requests;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
-class ProjctRequest extends FormRequest
+class SubtaskRequest extends FormRequest
 {
     /**
      * Determine if the user is authorized to make this request.
@@ -23,13 +23,8 @@ class ProjctRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'workspace_id' => ['required', 'exists:workspace_id'],
-            'create_by'=>['required'],
-            'name' => ['required', 'string'],
-            'description' => ['nullable', 'string'],
-            'status' => ['required', 'in:planning,active,on hold,completed,cancelled'],
-            'start_date' => ['nullable', 'date'],
-            'deadline' => ['nullable', 'date'],
+            'title' => 'nullable|string',
+            'is_complete' => 'sometimes|boolean',
         ];
     }
 }

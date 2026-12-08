@@ -51,7 +51,8 @@ class task extends Model
     // برای تسک های پیش نیازه
     public function dependencies()
     {
-        return $this->belongsToMany(task::class, 'task_dependencies', 'task_id', 'depends_on_task_id');
+        return $this->belongsToMany(task::class, 'task_dependencies', 'task_id', 'depends_on_task_id')
+        ->withTimestamps();
     }
 
     // برای تسک های منتظر
@@ -142,4 +143,39 @@ class task extends Model
     {
         return $query->whereDate('deadline', $date);
     }
+
+    public function scopeHasAttachment($query, $hasAttachment)
+    {
+        $value = filter_var($hasAttachment, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+        if ($value === true) {
+            return $query->has('attachments');
+        }
+
+        if ($value === false) {
+            return $query->whereDoesntHave('attachments');
+        }
+
+        return $query;
+    }
+
+
+    // برای حذف شدن اتچمنت از روی دیسکه بعد اینکه تو دیتابیس حذف شد باید از دیسکم حذف شه
+    // حذف هر تسک _ حذف هر اتچمنت _  پاک شدن فایل از روی دیسک
+    // قبل از حذف تسک همه اتچمنتارو پاک میکنه با این فایل هم پاک میشه
+    // protected static function booted(): void
+    // {
+    //     static::deleting(function (Task $task) {
+    //         $task->attachments->each->delete();
+    //     });
+
+    protected static function booted(): void
+    {
+        static::deleting(function (Task $task) {
+            $task->attachments()->each(function ($attachment) {
+                $attachment->delete();
+            });
+        });
+    }
+    // }
 }

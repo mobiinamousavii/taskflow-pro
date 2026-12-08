@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\LoginRequest;
 use App\Http\Requests\RegisterRequest;
+use App\Http\Resources\Auth\AuthLoginResource;
+use App\Http\Resources\Auth\AuthRegisterResource;
+use App\Http\Resources\UserResource;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
@@ -35,7 +38,7 @@ class ApiAuthController extends Controller
             'message'      => 'ثبت‌نام با موفقیت انجام شد.',
             'access_token' => $token,
             'token_type'   => 'Bearer',
-            'user'         => $user,
+            'user'         =>new AuthRegisterResource($user),
         ]);
     }
 
@@ -61,7 +64,7 @@ class ApiAuthController extends Controller
             'message'      => 'ورود با موفقیت انجام شد.',
             'access_token' => $token,
             'token_type'   => 'Bearer',
-            'user'         => $user,
+            'user'         => new AuthLoginResource($user),
         ]);
     }
 
@@ -86,7 +89,9 @@ class ApiAuthController extends Controller
      */
     public function user(Request $request)
     {
-        return response()->json($request->user());
+        return response()->json([
+           'user' => new UserResource($request->user()),
+            ]);
     }
     // یه متد api  که فرانت اند هروقت خواست بدونه چه کسی لاگین کرده
     // به این ادرس درخواست میزنه و اطلاعات کاربر درخواست کننده روبصورت جیسون میگیره

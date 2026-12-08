@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ChecklistRequest;
+use App\Http\Resources\Checklist\ChecklistStoreResource;
+use App\Http\Resources\Checklist\ChecklistUpdateResource;
 use App\Models\Checklist;
 use App\Models\project;
 use App\Models\Task;
@@ -30,12 +33,10 @@ class ChecklistController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, workspace $workspace, project $project, Task $task)
+    public function store(ChecklistRequest $request, workspace $workspace, project $project, Task $task)
     {
-        $this->authorize('update', $task);
-        $data = $request->validate([
-            'title' => 'required|string',
-        ]);
+        $this->authorize('create', [Checklist::class , $task]);
+        $data = $request->validated();
         $checklist = $task->checklists()->create([
             'title' => $data['title'],
             // 'task_id'=>$task->id,
@@ -43,7 +44,7 @@ class ChecklistController extends Controller
         ]);
         return response()->json([
             'message' => 'چک لیست با موفقیت ایجاد شد',
-            'data' => $checklist,
+            'data' => new ChecklistStoreResource($checklist),
         ]);
     }
 
@@ -66,18 +67,15 @@ class ChecklistController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, workspace $workspace, project $project, Task $task, Checklist $checklist)
+    public function update(ChecklistRequest $request, workspace $workspace, project $project, Task $task, Checklist $checklist)
     {
-        $this->authorize('update', $task);
-        $data = $request->validate([
-            'title' => 'required|string',
-            // 'is_complete' => 'sometimes|boolean',
-        ]);
+        $this->authorize('update', $checklist);
+        $data = $request->validated();
         $checklist->update($data);
 
         return response()->json([
             'message' => 'چک لیست با موفقیت اپدیت شد',
-            'data' => $checklist,
+            'data' => new ChecklistUpdateResource($checklist),
         ]);
     }
 
@@ -86,7 +84,7 @@ class ChecklistController extends Controller
      */
     public function destroy(workspace $workspace, project $project, Task $task, Checklist $checklist)
     {
-        $this->authorize('update', $task);
+        $this->authorize('delete', $checklist);
         $checklist->delete();
         return response()->json([
             'message' => 'چک لیست با موفقیت حذف شد',

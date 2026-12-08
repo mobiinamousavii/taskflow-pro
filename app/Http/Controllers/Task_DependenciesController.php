@@ -2,6 +2,8 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Task_dependenciesRequest;
+use App\Http\Resources\TaskDependency\TaskDependencyStoreResource;
 use App\Models\project;
 use App\Models\task;
 use App\Models\task_dependencies;
@@ -31,26 +33,23 @@ class Task_DependenciesController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, workspace $workspace, project $project, task $task)
+    public function store(Task_dependenciesRequest $request, workspace $workspace, project $project, task $task)
     {
-        $this->authorize('update', $task);
+        $this->authorize('create', [task_dependencies::class, $task]);
 
-        $data = $request->validate([
-            'depends_on_task_id' => [
-                'required',
-                Rule::exists('tasks', 'id')->where('project_id', $task->project_id),
-                Rule::notIn([$task->id]),
-                Rule::unique('task_dependencies', 'depends_on_task_id')->where('task_id', $task->id),
-            ],
-        ]);
+        $data = $request->validated();
 
         $task->dependencies()->attach((int) $data['depends_on_task_id']);
+
+        $dependencies = DB::table('task_dependencies')
+            ->where('task_id', $task->id)
+            ->get();
 
         return response()->json([
             'status' => 'success',
             'message' => 'وابستگی با موفقیت ثبت شد',
-            'dependencies' => $task->dependencies()->get(),
-        ]);
+            'data'    => TaskDependencyStoreResource::collection($dependencies),
+        ], 201);
     }
 
     /**
@@ -80,16 +79,24 @@ class Task_DependenciesController extends Controller
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(workspace $workspace, project $project, task $task, $dependency)
+    public function destroy(workspace $workspace, project $project, task $task, int $dependency)
     {
-        $this->authorize('update', $task);
+        $record = task_dependencies::where('id', $dependency)
+            ->where('task_id', $task->id)
+            ->firstOrFail();
+        // $this->authorize('delete', $dependency);
+        $this->authorize('delete', $record);
         // اگه بخام بر اساس تسک ایدی پاک کنم
         // $task->dependencies()->detach($dependency);
 
         // اگه بخام بر اساس ردیف خود وابستگی پاکش کنم
+        // DB::table('task_dependencies')
+        //     ->where('id', $dependency)
+        //     ->where('task_id', $task->id)
+        //     ->delete();
+
         DB::table('task_dependencies')
-            ->where('id', $dependency)
-            ->where('task_id', $task->id)
+            ->where('id', $record->id)
             ->delete();
         return response()->json([
             'message' => 'وابستگی تسک با موفقیت حذف شد',

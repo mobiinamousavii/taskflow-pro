@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\Time_logRequest;
+use App\Http\Resources\Timelog\TimelogIndexResource;
+use App\Http\Resources\Timelog\TimelogStoreResource;
 use App\Models\project;
 use App\Models\task;
 use App\Models\time_log;
@@ -18,7 +21,7 @@ class Time_logController extends Controller
      */
     public function index(workspace $workspace, project $project, task $task)
     {
-        $this->authorize('view', $task);
+        $this->authorize('viewAny', [time_log::class , $task]);
         $timelogs = $task->timelogs()->with('user')->latest()->get();
         $totalMinutes = $timelogs->sum('minutes');
 
@@ -26,7 +29,7 @@ class Time_logController extends Controller
             'status' => 'success',
             'totalminutes' => $totalMinutes,
             'totalhours' => round($totalMinutes / 60, 2),
-            'data' => $timelogs,
+            'data' => TimelogIndexResource::collection($timelogs),
         ]);
     }
 
@@ -44,15 +47,10 @@ class Time_logController extends Controller
 
     // logged_atتاریخ و زمانیکه اینکار انجام گرفته 
     // 
-    public function store(Request $request, workspace $workspace, project $project, task $task)
+    public function store(Time_logRequest $request, workspace $workspace, project $project, task $task)
     {
-        $this->authorize('view', $task);
-        $validated = $request->validate([
-            'minutes' => 'required|integer|min:1',
-            'description' => 'nullable|string|max:500',
-            'logged_at' => 'nullable|date',
-        ]);
-
+        $this->authorize('create', [time_log::class , $task]);
+        $validated = $request->validated();
         $timeLog = $task->timelogs()->create([
             'user_id' => Auth::id(),
             'minutes' => $validated['minutes'],
@@ -63,7 +61,7 @@ class Time_logController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'زمان با موفقیت ثبت شد.',
-            'data' => $timeLog
+            'data' => new TimelogStoreResource($timeLog),
         ]);
     }
 
@@ -96,7 +94,7 @@ class Time_logController extends Controller
      */
     public function destroy(workspace $workspace, project $project, task $task, time_log $timeLog)
     {
-        $this->authorize('update', $task);
+        $this->authorize('delete', $timeLog);
         $timeLog->delete();
 
         return response()->json([

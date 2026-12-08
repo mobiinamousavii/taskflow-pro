@@ -1,5 +1,4 @@
 <?php
-
 namespace Tests\Feature;
 
 use App\Models\User;
@@ -36,16 +35,14 @@ class TaskDependencyTest extends TestCase
 
     private function editor(): User
     {
-        return $this->makeMember($this->workspace, ['view_task', 'edit_task'], $this->project);
+        return $this->makeMember($this->workspace, ['view_task', 'edit_task', 'create_task', 'delete_task'], $this->project);
     }
-
 
     private function viewer(): User
     {
         return $this->makeMember($this->workspace, ['view_task'], $this->project);
     }
 
-    // شماره‌ی ردیف وابستگی  از دیتابیس 
     private function rowId(int $dependsOnId): int
     {
         return DB::table('task_dependencies')
@@ -53,8 +50,6 @@ class TaskDependencyTest extends TestCase
             ->where('depends_on_task_id', $dependsOnId)
             ->value('id');
     }
-
-    //استور
 
     public function test_owner_can_add_dependency_in_same_project(): void
     {
@@ -124,6 +119,7 @@ class TaskDependencyTest extends TestCase
         $this->postJson($this->url(), ['depends_on_task_id' => $foreign->id])
             ->assertJsonValidationErrors(['depends_on_task_id']);
     }
+
     public function test_duplicate_dependency_is_rejected(): void
     {
         $other = $this->makeTask($this->project, $this->owner);
@@ -143,8 +139,6 @@ class TaskDependencyTest extends TestCase
         $this->postJson($this->url(), ['depends_on_task_id' => 999999])
             ->assertJsonValidationErrors(['depends_on_task_id']);
     }
-
-    //دیستروی
 
     public function test_editor_can_remove_dependency_without_deleting_tasks(): void
     {
@@ -187,18 +181,18 @@ class TaskDependencyTest extends TestCase
         Sanctum::actingAs($this->owner);
         $this->postJson($this->url(), ['depends_on_task_id' => $other->id])->assertSuccessful();
 
-        // وابستگی تسک دیگری به همین تسک، نباید با حذف اولی پاک بشه
         DB::table('task_dependencies')->insert([
             'task_id' => $anotherTask->id,
             'depends_on_task_id' => $other->id,
         ]);
+
         $ownRowId = $this->rowId($other->id);
         $foreignRowId = DB::table('task_dependencies')
             ->where('task_id', $anotherTask->id)
             ->value('id');
 
         $this->deleteJson($this->url((string) $foreignRowId))
-            ->assertSuccessful();
+            ->assertNotFound();
 
         $this->assertDatabaseHas('task_dependencies', ['id' => $ownRowId]);
         $this->assertDatabaseHas('task_dependencies', ['id' => $foreignRowId]);

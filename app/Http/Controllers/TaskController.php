@@ -4,6 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Events\TaskActivityEvent;
 use App\Http\Requests\TaskRequest;
+use App\Http\Resources\Task\TaskIndexResource;
+use App\Http\Resources\Task\TaskShowResource;
+use App\Http\Resources\Task\TaskStoreResource;
 use App\Models\Project;
 use App\Models\project as ModelsProject;
 use App\Models\project_status;
@@ -13,6 +16,7 @@ use App\Models\workspace;
 use App\Notifications\TaskAssignedNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 class TaskController extends Controller
@@ -20,11 +24,10 @@ class TaskController extends Controller
     /**
      * Display a listing of the resource.
      */
-    public function index(Workspace $workspace, Project $project, Request $request)
+    public function index(Request $request, workspace $workspace, Project $project)
     {
-        $this->authorize('viewAny', [$workspace, $project]);
+        $this->authorize('viewAny', [Task::class, $project]);
         $query = $project->tasks()->with(['assignee', 'creator', 'status']);
-
 
         //  کنترلر فقط با یه  خط برای هرکدوم، کار فیلترو  به اسکوپ‌های مدل میسپاره:
 
@@ -57,47 +60,59 @@ class TaskController extends Controller
             $query->overdue();
         }
 
-        $tasks = $query->latest()->paginate(8);
+        if ($request->has('has_attachment')) {
+            $query->hasAttachment($request->input('has_attachment'));
+        }
 
+        $tasks = $query->latest()->paginate(8)->withQueryString();
+
+        // اینجاها با api resource
         return response()->json([
             'status' => 'success',
-            'data' => $tasks
+            'data' => TaskIndexResource::collection($tasks),
         ]);
     }
     /**
      * Store a newly created resource in storage.
      */
-    public function store(TaskRequest $request, workspace $workspace, Project $project)
+    public function store(TaskRequest $request, workspace $workspace,  Project $project)
     {
-        $this->authorize('create', [$workspace, $project]);
+        $this->authorize('create', [Task::class, $project]);
         $data = $request->validated();
         $data['creator_id'] = Auth::id();
         $data['project_id'] = $project->id;
 
-        // بررسی اینکه تو این ستون اصلاً تسکی وجود داره یا نه
-        $existsAnyTask = Task::where('status_id', $data['status_id'])->exists();
+        $task = DB::transaction(function () use (&$data) {
+            // قفل کردن ستون مقصد تا ساخت هم‌زمان تسک پوزیشن تکراری نسازه
+            project_status::where('id', $data['status_id'])->lockForUpdate()->first();
 
-        if (!$existsAnyTask) {
-            // اگه ستون کاملاً خالیه  اولین تسک حتماً پوزیشنش 0 باشه
-            $data['position'] = 0;
-        } else {
-            // اگه تسک وجود داره بزرگ‌ترین پوزیشن رو پیدا کن و یک واحد بهش اضافه کن
-            $lastPosition = Task::where('status_id', $data['status_id'])->max('position');
-            $data['position'] = $lastPosition + 1;
-        }
+            // بررسی اینکه تو این ستون اصلاً تسکی وجود داره یا نه
+            $existsAnyTask = Task::where('status_id', $data['status_id'])->exists();
 
-        // اگه ستون، ستونِ تمومشده بود، زمان تکمیل ثبت بشه
-        $status = project_status::find($data['status_id']);
-        if ($status && $status->is_completed) {
-            $data['completed_at'] = now();
-        }
+            if (!$existsAnyTask) {
+                // اگه ستون کاملاً خالیه  اولین تسک حتماً پوزیشنش 0 باشه
+                $data['position'] = 0;
+            } else {
+                // اگه تسک وجود داره بزرگ‌ترین پوزیشن رو پیدا کن و یک واحد بهش اضافه کن
+                $lastPosition = Task::where('status_id', $data['status_id'])->max('position');
+                $data['position'] = $lastPosition + 1;
+            }
 
-        $task = Task::create($data);
-        if (empty($task->title)) {
-            $task->update([
-                'title' => 'تسک شماره ' . $task->id
-            ]);
-        }
+            // اگه ستون، ستونِ تمومشده بود، زمان تکمیل ثبت بشه
+            $status = project_status::find($data['status_id']);
+            if ($status && $status->is_completed) {
+                $data['completed_at'] = now();
+            }
+
+            $createdTask = Task::create($data);
+            if (empty($createdTask->title)) {
+                $createdTask->update([
+                    'title' => 'تسک شماره ' . $createdTask->id
+                ]);
+            }
+
+            return $createdTask;
+        });
 
         TaskActivityEvent::dispatch($task, 'created', [], $task->toArray());
 
@@ -108,7 +123,7 @@ class TaskController extends Controller
 
         return response()->json([
             'message' => 'تسک با موفقیت ایجاد شد',
-            'data' => $task->load(['assignee', 'creator', 'status']),
+            'data' =>new TaskStoreResource($task->load(['assignee', 'creator', 'status'])),
         ]);
     }
 
@@ -117,21 +132,21 @@ class TaskController extends Controller
      */
     public function show(workspace $workspace, Project $project, Task $task)
     {
-        $this->authorize('view', [$workspace, $project, $task]);
+        $this->authorize('view', $task);
         $task->load(['assignee', 'creator', 'status']);
 
         return response()->json([
             'status' => 'success',
-            'data' => $task
+            'data' => new TaskShowResource($task),
         ]);
     }
 
     /**
      * Display the specified resource.
      */
-    public function update(TaskRequest $request, Workspace $workspace, Project $project, Task $task)
+    public function update(TaskRequest $request, workspace $workspace,  Project $project, Task $task)
     {
-        $this->authorize('update', [$workspace, $project, $task]);
+        $this->authorize('update', $task);
         // ثبت اطلاعات جدید و قبلی برای ثبت لاگ
         $oldAssigneeId = $task->assignee_id;
         // ذخیره ایدی مسئول قبلی برای مقایسه
@@ -151,27 +166,41 @@ class TaskController extends Controller
         }
 
         $validatedData = $request->validated();
-        // اگه ستون عوض شد، تسک بره آخر ستون جدید
-        if (isset($validatedData['status_id']) && $validatedData['status_id'] != $task->status_id) {
-            $lastPosition = Task::where('status_id', $validatedData['status_id'])->max('position');
-            $validatedData['position'] = ($lastPosition ?? 0) + 1;
+        // اگه ستون عوض شد، جای خالی ستون مبدأ پر شه و تسک بره آخر ستون جدید
+        if (isset($validatedData['status_id']) && (int) $validatedData['status_id'] !== (int) $task->status_id) {
+            $oldStatusId = $task->status_id;
+            $oldPosition = $task->position;
+            $targetStatusId = (int) $validatedData['status_id'];
+            $newstatus = project_status::find($targetStatusId);
+
+            DB::transaction(function () use ($task, $oldStatusId, $oldPosition, $targetStatusId, $newstatus, &$validatedData) {
+                $lockedTask = Task::where('id', $task->id)->lockForUpdate()->firstOrFail();
+                // قفل کردن خودِ ستون‌های مبدأ و مقصد تا حتی اگر ستونی خالی باشد هم تداخل هم‌زمان رخ ندهد
+                project_status::whereIn('id', array_unique([$oldStatusId, $targetStatusId]))->lockForUpdate()->get();
+                Task::whereIn('status_id', array_unique([$oldStatusId, $targetStatusId]))->lockForUpdate()->get();
+
+                // پر کردن جای خالی در ستون مبدأ
+                Task::where('status_id', $oldStatusId)
+                    ->where('id', '!=', $lockedTask->id)
+                    ->where('position', '>', $oldPosition)
+                    ->decrement('position');
+
+                // قرار گرفتن در انتهای ستون مقصد و تنظیم زمان تکمیل بدون از دست رفتن تاریخ قبلی
+                $lastPosition = Task::where('status_id', $targetStatusId)
+                    ->where('id', '!=', $lockedTask->id)
+                    ->max('position');
+
+                $validatedData['position'] = is_null($lastPosition) ? 0 : ((int) $lastPosition + 1);
+                $validatedData['completed_at'] = ($newstatus && $newstatus->is_completed)
+                    ? ($lockedTask->completed_at ?? now())
+                    : null;
+            });
         }
 
-        //  بررسی وضعیت status_id برای پر کردن خودکار completed_at
-        if (isset($validatedData['status_id'])) {
-            $status = project_status::find($validatedData['status_id']);
-
-            if ($status && $status->is_completed) {
-                $validatedData['completed_at'] = now();
-            } else {
-                // اگه از حالت دان خارج شد، تاریخ تکمیل پاک میشه
-                $validatedData['completed_at'] = null;
-            }
-        }
         $task->update($validatedData);
 
-        $newdata = $task->fresh()->toArray();
-        TaskActivityEvent::dispatch($task, 'updated', $olddata, $newdata);
+        // $newdata = $task->fresh()->toArray();
+        TaskActivityEvent::dispatch($task, 'updated', $olddata, $task->fresh()->toArray());
 
         // ارسال اعلان در صورت تغییر یا تعیین مسئول جدید
         if ($task->assignee && $task->assignee_id != $oldAssigneeId) {
@@ -190,8 +219,19 @@ class TaskController extends Controller
     public function destroy(workspace $workspace, Project $project, Task $task)
     {
         // dd('test');
-        $this->authorize('delete', [$workspace, $project, $task]);
-        $task->delete();
+        $this->authorize('delete', $task);
+
+        $statusId = $task->status_id;
+        $deletedPosition = $task->position;
+
+        DB::transaction(function () use ($task, $statusId, $deletedPosition) {
+            $task->delete();
+
+            // فشرده‌سازی پوزیشن تسک‌های بعدی در همون ستون تا جای خالی نمونه
+            Task::where('status_id', $statusId)
+                ->where('position', '>', $deletedPosition)
+                ->decrement('position');
+        });
 
         return response()->json([
             'message' => 'تسک با موفقیت حذف شد',

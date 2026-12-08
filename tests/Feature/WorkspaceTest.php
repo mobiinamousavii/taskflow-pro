@@ -9,11 +9,12 @@ use App\Models\Workspace;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
+use Tests\Concerns\BuildsWorkspace;
 use Tests\TestCase;
 
 class WorkspaceTest extends TestCase
 {
-    use RefreshDatabase;
+    use RefreshDatabase, BuildsWorkspace;
 
     // متد کمکی برای ساخت رول و پرمیشن
     protected function createUserWithPermission($workspace, $permissionName)
@@ -80,8 +81,8 @@ class WorkspaceTest extends TestCase
         ]);
     }
 
-    // چک کردن ولیدیت موقع ساختن ورک اسپیس
-    public function test_create_workspace_fails_validation_when_name_is_missing()
+    // وقتی اسم فرستاده نشه، اسم پیش‌فرض «ورک اسپیس جدید» ثبت میشه
+    public function test_create_workspace_uses_default_name_when_name_is_missing()
     {
         $user = User::factory()->create();
 
@@ -90,8 +91,14 @@ class WorkspaceTest extends TestCase
             'description' => 'بدون نام',
         ]);
 
-        $response->assertStatus(422)
-            ->assertJsonValidationErrors(['name']);
+        $response->assertStatus(200)
+            ->assertJson(['status' => 'success']);
+
+        $this->assertDatabaseHas('workspaces', [
+            'name' => 'ورک اسپیس جدید',
+            'description' => 'بدون نام',
+            'owner_id' => $user->id,
+        ]);
     }
 
     // کاربر این پرمیشنو داره
@@ -198,7 +205,7 @@ class WorkspaceTest extends TestCase
         Sanctum::actingAs($admin);
         $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
             'email' => $userToAdd->email,
-            'role' => 'member',
+            'role_id' => $role->id,
         ]);
 
         $response->assertStatus(200);
@@ -214,13 +221,14 @@ class WorkspaceTest extends TestCase
     {
         $workspace = Workspace::factory()->create();
         $normalUser = User::factory()->create();
-        $workspace->users()->attach($normalUser->id, ['role_id' => Role::factory()->create(['workspace_id' => $workspace->id])->id]);
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $workspace->users()->attach($normalUser->id, ['role_id' => $role->id]);
         $userToAdd = User::factory()->create();
 
         Sanctum::actingAs($normalUser);
         $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
             'email' => $userToAdd->email,
-            'role' => 'member',
+            'role_id' => $role->id,
         ]);
 
         $response->assertStatus(403);
@@ -230,13 +238,15 @@ class WorkspaceTest extends TestCase
     public function test_user_cannot_add_invalid_role_to_workspace()
     {
         $workspace = Workspace::factory()->create();
+        $otherWorkspace = Workspace::factory()->create();
         $admin = $this->createUserWithPermission($workspace, 'add_member');
+        $otherRole = Role::factory()->create(['workspace_id' => $otherWorkspace->id]);
         $userToAdd = User::factory()->create();
 
         Sanctum::actingAs($admin);
         $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
             'email' => $userToAdd->email,
-            'role' => 'invalid-role-name',
+            'role_id' => $otherRole->id,
         ]);
 
         $response->assertStatus(422)
@@ -258,7 +268,7 @@ class WorkspaceTest extends TestCase
         Sanctum::actingAs($admin);
         $response = $this->postJson("/api/v1/workspaces/{$workspace->id}/members", [
             'email' => $existingMember->email,
-            'role' => 'member',
+            'role_id' => $role->id,
         ]);
 
         $response->assertStatus(422)
@@ -417,10 +427,11 @@ class WorkspaceTest extends TestCase
     }
 
     // تست جایگزین شدن پرمیشن های جدید بجای قبلی
-    public function test_sync_permissions_replaces_old_permissions_for_role_in_workspace()
+    public function test_sync_permissions_replaces_old_permissions_for_role_in_workspace(): void
     {
-        $workspace = Workspace::factory()->create();
-        $user = User::factory()->create();
+        [$owner, $workspace] = $this->makeWorkspace();
+        $admin = $this->makeMember($workspace, ['manage_roles']);
+
         $role = Role::factory()->create(['workspace_id' => $workspace->id]);
 
         $oldPermission = Permission::firstOrCreate(['name' => 'old-perm'], ['slug' => 'old-perm']);
@@ -434,13 +445,12 @@ class WorkspaceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        Sanctum::actingAs($user);
-        $response = $this->postJson(
+        Sanctum::actingAs($admin);
+
+        $this->postJson(
             "/api/v1/workspaces/{$workspace->id}/roles/{$role->id}/permissions",
             ['permissions' => [$newPermission->id]]
-        );
-
-        $response->assertStatus(200)
+        )->assertStatus(200)
             ->assertJson(['status' => 'success']);
 
         $this->assertDatabaseHas('role_permissions', [

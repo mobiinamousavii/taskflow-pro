@@ -248,13 +248,15 @@ class TaskTest extends TestCase
     }
     public function test_overdue_and_due_date_scopes(): void
     {
-        $targetDate = Carbon::parse('2026-12-01');
+        $targetDate = Carbon::parse('2026-12-10');
 
+        // تسک منقضی: گذشته، تمام‌نشده، و روزش با targetDate فرق دارد
         $overdue = $this->createTask([
-            'deadline'     => now()->subHours(5),
+            'deadline'     => now()->subDays(2),
             'completed_at' => null,
         ]);
 
+        // تسک در روز targetDate
         $dueOnDate = $this->createTask([
             'deadline'     => $targetDate->copy()->setTime(14, 30),
             'completed_at' => null,

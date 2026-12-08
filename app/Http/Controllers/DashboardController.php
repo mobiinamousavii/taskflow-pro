@@ -99,14 +99,14 @@ class DashboardController extends Controller
         $loggedMinutes = time_log::whereIn('task_id', $tasks->pluck('id'))->sum('minutes');
 
         $assigneeIds = $tasks->pluck('assignee_id')->unique()->filter();
-        $membersSummary = User::whereIn('id', $assigneeIds)->get()->map(function ($user) use ($project) {
+        $countsByAssignee = $tasks->groupBy('assignee_id')->map->count();
+
+        $membersSummary = User::whereIn('id', $assigneeIds)->get()->map(function ($user) use ($countsByAssignee) {
             return [
                 'id' => $user->id,
                 'name' => $user->name,
                 'email' => $user->email,
-                'tasks_count' => Task::where('project_id', $project->id)
-                    ->where('assignee_id', $user->id)
-                    ->count(),
+                'tasks_count' => $countsByAssignee[$user->id] ?? 0,
             ];
         });
 

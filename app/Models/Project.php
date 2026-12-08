@@ -55,4 +55,22 @@ class project extends Model
     }
     // یه سوالو جواب میده ایا کاربر عضو این پروژه هست یا نه
 
+
+    // برای حذف شدن اتچمنت از روی دیسکه بعد اینکه تو دیتابیس حذف شد باید از دیسکم حذف شه
+    // برای حذف پروژه تسک هاش یکی یکی حذف شه
+    // protected  static function booted(): void
+    // {
+    //     static::deleting(function (project $project) {
+    //         $project->tasks->each->delete();
+    //     });
+    // }
+
+   protected static function booted(): void
+    {
+        static::deleting(function (Project $project) {
+            $project->tasks()->each(function ($task) {
+                $task->delete();
+            });
+        });
+    }
 }

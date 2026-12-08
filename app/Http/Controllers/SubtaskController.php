@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\SubtaskRequest;
+use App\Http\Resources\Subtask\SubtaskIndexResource;
+use App\Http\Resources\Subtask\SubtaskStoreResource;
+use App\Http\Resources\Subtask\SubtaskUpdateResource;
 use App\Models\project;
 use App\Models\subtask;
 use App\Models\task;
@@ -15,10 +19,10 @@ class SubtaskController extends Controller
      */
     public function index(workspace $workspace, project $project, task $task)
     {
-        $this->authorize('view', $task);
+        $this->authorize('view', [subtask::class , $task]);
         return response()->json([
             'status' => 'success',
-            'data' => $task->subtasks,
+            'data' => SubtaskIndexResource::collection($task->subtasks),
         ]);
     }
 
@@ -33,12 +37,10 @@ class SubtaskController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request, workspace $workspace, project $project, task $task)
+    public function store(SubtaskRequest $request, workspace $workspace, project $project, task $task)
     {
-        $this->authorize('update', $task);
-        $data = $request->validate([
-            'title' => 'required|string',
-        ]);
+        $this->authorize('create', [subtask::class , $task]);
+        $data = $request->validated();
 
         $subtasks = $task->subtasks()->create([
             'title' => $data['title'],
@@ -48,7 +50,7 @@ class SubtaskController extends Controller
         return response()->json([
             'status' => 'success',
             'message' => 'ساب تسک با موفقیت ایجاد شد',
-            'data' => $subtasks,
+            'data' => new SubtaskStoreResource($subtasks),
         ]);
     }
 
@@ -71,20 +73,18 @@ class SubtaskController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, workspace $workspace, project $project, task $task, subtask $subtask)
+   public function update(SubtaskRequest $request, workspace $workspace, project $project, task $task, subtask $subtask)
     {
-        // $data = $request->validate([
-        //     'title' => 'required|string',
-        //     'is_complete'=>'sometimes|boolean'
-        // ]);
+        $this->authorize('update', $subtask);
+        $data = $request->validated();
 
-        // $subtask->update($data);
+        $subtask->update($data);
 
-        // return response()->json([
-        //     'status' => 'success',
-        //     'message' => 'ساب تسک با موفقیت اپدیت شد',
-        //     'data' => $subtask,
-        // ]);
+        return response()->json([
+            'status' => 'success',
+            'message' => 'ساب تسک با موفقیت اپدیت شد',
+            'data' => new SubtaskUpdateResource($subtask),
+        ]);
     }
 
     /**
@@ -92,7 +92,7 @@ class SubtaskController extends Controller
      */
     public function destroy(workspace $workspace, project $project, task $task, subtask $subtask)
     {
-        $this->authorize('update', $task);
+        $this->authorize('delete', $subtask);
         $subtask->delete();
         return response()->json([
             'message' => 'ساب تسک با موفقیت حذف شد',

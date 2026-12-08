@@ -3,6 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\RoleRequest;
+use App\Http\Resources\Role\RoleIndexResource;
+use App\Http\Resources\Role\RoleStoreResource;
 use App\Models\Workspace;
 use App\Models\Role;
 use Illuminate\Http\Request;
@@ -13,14 +16,9 @@ class RoleController extends Controller
     /**
      * ساختن رول جدید توسط اونر
      */
-    public function store(Request $request, Workspace $workspace)
+    public function store(RoleRequest $request, Workspace $workspace)
     {
-        $validated = $request->validate([
-            'name' => 'required|string|max:100',
-            'label' => 'nullable|string|max:255',
-            'permissions' => 'required|array',
-            'permissions.*' => 'exists:permissions,id',
-        ]);
+        $validated = $request->validated();
 
         return DB::transaction(function () use ($validated, $workspace) {
             $role = Role::create([
@@ -44,8 +42,8 @@ class RoleController extends Controller
             return response()->json([
                 'status' => 'success',
                 'message' => 'نقش با موفقیت ساخته شد و پرمیشن‌ها تخصیص یافتند.',
-                'role' => $role->load('permissions')
-            ]);
+                'data'    => new RoleStoreResource($role->load('permissions')),
+            ], 201);
         });
     }
 
@@ -58,7 +56,7 @@ class RoleController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'roles' => $roles
-        ]); 
+            'data'  => RoleIndexResource::collection($roles),
+        ]);
     }
 }

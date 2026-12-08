@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Models\Project;
 use App\Models\Role;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 use Tests\Concerns\BuildsWorkspace;
@@ -138,5 +139,17 @@ class ProjectTest extends TestCase
         ]);
 
         $response->assertStatus(422);
+    }
+
+    public function test_deadline_must_be_after_start_date(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        Sanctum::actingAs($owner);
+
+        $this->postJson("/api/v1/workspaces/{$workspace->id}/projects", [
+            'name' => 'پروژه',
+            'start_date' => now()->addDays(5)->toDateString(),
+            'deadline' => now()->toDateString(),
+        ])->assertJsonValidationErrors(['deadline']);
     }
 }

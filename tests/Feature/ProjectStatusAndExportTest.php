@@ -6,6 +6,7 @@ use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Auth;
 use Laravel\Sanctum\Sanctum;
 use Tests\Concerns\BuildsWorkspace;
 use Tests\TestCase;
@@ -46,6 +47,37 @@ class ProjectStatusAndExportTest extends TestCase
     }
 
     //ProjectStatusController 
+
+    public function test_marking_status_as_completed_at_on_its_tasks(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $project = $this->makeProject($workspace, $owner);
+        $review = $this->project->status()->where('name', 'review')->first();
+        $task = $this->makeTask($project, $owner, ['status_id' => $review->id]);
+        Sanctum::actingAs($this->owner);
+
+        // dd([
+        //     'actor' => Auth::id(),
+        //     'owner' => $this->owner->id,
+        //     'is_member' => $this->project->hasMember($this->owner),
+        //     'can_update' => $this->owner->can('update', $this->project),
+        // ]);
+
+        // dd([
+        //     'url' => "/api/v1/workspaces/{$this->workspace->id}/projects/{$this->project->id}/statuses/{$review->id}",
+        //     'review_project'=>$review->project_id,
+        //     'project'=>$this->project->id,
+        // ]);
+
+        $this->putJson(
+            "/api/v1/workspaces/{$this->workspace->id}/projects/{$this->project->id}/statuses/{$review->id}",
+            [
+                'is_completed' => true,
+            ]
+        )->assertSuccessful();
+
+        $this->assertNotNull($task->fresh()->completed_at);
+    }
 
     //لیست ستونا
 
@@ -142,6 +174,7 @@ class ProjectStatusAndExportTest extends TestCase
         $status = $this->project->status()->where('name', 'todo')->first();
         $viewer = $this->memberWith(['view_projects']);
         Sanctum::actingAs($viewer);
+
 
         $this->putJson($this->statusesUrl($status->id), ['name' => 'hack'])
             ->assertForbidden();

@@ -33,7 +33,6 @@ class AuthenticationTest extends TestCase
                 'user' => [
                     'id',
                     'name',
-                    'username',
                     'email',
                 ],
             ])
@@ -164,8 +163,10 @@ class AuthenticationTest extends TestCase
             ->getJson('/api/v1/user')
             ->assertOk()
             ->assertJson([
+                'user'=>[
                 'id' => $user->id,
                 'email' => 'session@example.com',
+                ],
             ]);
 
         $this->withToken($token)

@@ -43,16 +43,21 @@ class PermissionSeeder extends Seeder
             ['name' => ' ویرایش تسک و ویرایش پوزیشن تسک ها در کانبان بورد', 'slug' => 'edit_task'],
             ['name' => 'حذف تسک', 'slug' => 'delete_task'],
             ['name' => ' خروجی گرفتن از تسک', 'slug' => 'export_task'],
+            // ['name' => 'حذف وابستگی تسک ها', 'slug' => 'delete_task_dependency'],
+            // ['name' => 'ایجاد وابستگی تسک ها', 'slug' => 'create_task_dependency'],
 
             ['name' => 'مشاهده ساب تسک', 'slug' => 'view_subtask'],
             ['name' => 'ایجاد ساب تسک', 'slug' => 'create_subtask'],
             ['name' => 'ویرایش ساب تسک', 'slug' => ' edit_subtask'],
             ['name' => 'حذف ساب تسک', 'slug' => 'delete_subtask'],
 
-            ['name' => 'مشاهده چک لیست', 'slug' => 'view_checklist'],
             ['name' => 'ایجاد چک لیست', 'slug' => 'create_checklist'],
             ['name' => 'ویرایش چک لیست', 'slug' => 'edit_checklist'],
             ['name' => 'حذف چک لیست', 'slug' => 'delete_checklist'],
+
+            ['name' => 'ایجاد چک لیست ایتم', 'slug' => 'create_checklist_item'],
+            ['name' => 'ویرایش چک لیست ایتم', 'slug' => 'edit_checklist_item'],
+            ['name' => 'حذف چک لیست ایتم', 'slug' => 'delete_checklist_item'],
 
             ['name' => 'ایجاد کامنت', 'slug' => 'create_comment'],
             ['name' => 'ویرایش کامنت', 'slug' => 'edit_comment'],
@@ -65,7 +70,6 @@ class PermissionSeeder extends Seeder
 
             ['name' => ' مشاهده زمان ثبت شده', 'slug' => 'view_time_log'],
             ['name' => 'ثبت زمان', 'slug' => 'create_time_log'],
-            ['name' => 'ویرایش زمان', 'slug' => 'edit_time_log'],
             ['name' => 'حذف زمان', 'slug' => 'delete_time_log'],
 
             ['name' => 'دانلود فایل خروجی csv', 'slug' => 'export_csv'],

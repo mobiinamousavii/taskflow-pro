@@ -49,7 +49,15 @@ class TaskChildrenTest extends TestCase
 
     private function editor(): User
     {
-        return $this->memberWith(['view_task', 'edit_task']);
+        return $this->memberWith([
+            'view_task',
+            'edit_task',
+            'delete_task',
+            'edit_checklist',
+            'delete_checklist_item',
+            'create_subtask',
+            'delete_subtask'
+        ]);
     }
 
     // ساب تسک

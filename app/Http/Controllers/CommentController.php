@@ -2,6 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\CommentRequest;
+use App\Http\Resources\Comment\CommentIndexResource;
+use App\Http\Resources\Comment\CommentStoreResource;
+use App\Http\Resources\Comment\CommentUpdateResource;
 use App\Models\Comment;
 use App\Models\Project;
 use App\Models\Task;
@@ -21,17 +25,17 @@ class CommentController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data' => $task->comments()->with('user:id,name')->latest()->get(),
+            'data'   => CommentIndexResource::collection(
+                $task->comments()->with('user:id,name')->latest()->get()
+            ),
         ]);
     }
     // ساخت کامنت برای یک تسک
-    public function store(Request $request, Workspace $workspace, Project $project, Task $task): JsonResponse
+    public function store(CommentRequest $request, Workspace $workspace, Project $project, Task $task): JsonResponse
     {
         $this->authorize('create', [Comment::class, $task]);
 
-        $validated = $request->validate([
-            'body' => ['required', 'string', 'max:1000'],
-        ]);
+        $validated = $request->validated();
 
         // متن را برای امنیت (XSS) تبدیل به متن ساده می‌کنیم
         $comment = $task->comments()->create([
@@ -61,19 +65,17 @@ class CommentController extends Controller
         return response()->json([
             'status'  => 'success',
             'message' => 'کامنت با موفقیت ثبت شد.',
-            'data'    => $comment->load('user:id,name'),
+            'data'    => new CommentStoreResource($comment->load('user:id,name')),
         ]);
     }
 
     // ویرایش کامنت (فقط نویسنده)
-    public function update(Request $request, Workspace $workspace, Project $project, Task $task, Comment $comment): JsonResponse
+    public function update(CommentRequest $request, Workspace $workspace, Project $project, Task $task, Comment $comment): JsonResponse
     {
         abort_if($comment->task_id !== $task->id, 404, 'کامنت مورد نظر یافت نشد.');
         $this->authorize('update', $comment);
 
-        $validated = $request->validate([
-            'body' => ['required', 'string', 'max:1000'],
-        ]);
+        $validated = $request->validated();
 
         $comment->update([
             'body' => htmlspecialchars($validated['body'], ENT_QUOTES, 'UTF-8'),
@@ -82,7 +84,7 @@ class CommentController extends Controller
         return response()->json([
             'status'  => 'success',
             'message' => 'کامنت با موفقیت ویرایش شد.',
-            'data'    => $comment->load('user:id,name'),
+            'data'    => new CommentUpdateResource($comment->load('user:id,name')),
         ]);
     }
 

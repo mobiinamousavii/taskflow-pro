@@ -23,14 +23,18 @@ class WorkspaceInvitationNotification extends Notification implements ShouldQueu
 
     public function via($notifiable)
     {
-        return ['database' , 'mail'];
+        return ['database', 'mail'];
     }
 
     public function toMail($notifiable)
     {
+        $workspaceName = $this->invitation->workspace->name ?? 'ورک اسپیس';
+        $acceptUrl = url('/api/v1/invitations/' . $this->invitation->token . '/accept');
         return (new MailMessage)
-        ->subject('شما به ورک اسپیس دعوت شدید')
-        ->line( "شما به ورک اسپیس{$this->invitation->workspace->name} دعوت شدید");
+            ->subject("دعوت به ورک اسپیس {$workspaceName} ")
+            ->line("شما به ورک اسپیس{$workspaceName} دعوت شدید")
+            ->line(" توکن پذیرش:{$this->invitation->token}")
+            ->action('پذیرش دعوت نامه ', $acceptUrl);
     }
 
     public function toArray($notifiable)

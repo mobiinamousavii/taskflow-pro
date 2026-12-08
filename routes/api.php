@@ -24,7 +24,8 @@ use App\Models\task_dependencies;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
-Route::post('/login', [ApiAuthController::class, 'login']);
+// middleware('throttle:5,2') این برای تلاش های مکرره ینی هروقت بیش از حد تلاش کرد تو 5 دقیقه 2 دقیقه ارور داره
+Route::post('/login', [ApiAuthController::class, 'login'])->middleware('throttle:5,2');
 Route::post('/register', [ApiAuthController::class, 'register']);
 
 Route::prefix('v1')->middleware(['auth:sanctum'])->as('api.')->group(function () {
@@ -50,6 +51,7 @@ Route::prefix('v1')->middleware('auth:sanctum')->as('api.')->scopeBindings()->gr
 
     // روت اختصاص پرمیشن به رول در ورک‌اسپیس
     Route::post('workspaces/{workspace}/roles/{role}/permissions', [RolePermissionController::class, 'syncPermissions']);
+    Route::patch('workspaces/{workspace}/roles/{role}/permissions', [RolePermissionController::class, 'syncPermissions']);
 
     Route::post('workspaces/{workspace}/invitations', [Workspace_InvitationController::class, 'store']);
     Route::delete('/workspaces/{workspace}/invitations/{invitation}', [Workspace_InvitationController::class, 'destroy']);

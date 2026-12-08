@@ -2,6 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\ChecklistItemRequest;
+use App\Http\Resources\Checklistitem\ChecklistitemStoreResource;
+use App\Http\Resources\Checklistitem\ChecklistitemTikResource;
 use App\Models\Checklist;
 use App\Models\ChecklistItem;
 use App\Models\project;
@@ -31,12 +34,10 @@ class ChecklistItemController extends Controller
      * Store a newly created resource in storage.
      */
     //  آیتم جدید به چک‌لیست
-    public function store(Request $request, workspace $workspace, project $project, task $task, Checklist $checklist)
+    public function store(ChecklistItemRequest $request, workspace $workspace, project $project, task $task, Checklist $checklist)
     {
-        $this->authorize('update', $task);
-        $data = $request->validate([
-            'title' => 'required|string|max:255',
-        ]);
+        $this->authorize('create', [ChecklistItem::class , $task]);
+        $data = $request->validated();
 
         $item = $checklist->items()->create([
             'title' => $data['title'],
@@ -45,7 +46,7 @@ class ChecklistItemController extends Controller
 
         return response()->json([
             'message' => 'آیتم با موفقیت اضافه شد',
-            'data' => $checklist->load('items'),
+            'data' => new ChecklistitemStoreResource($checklist->load('items')),
         ]);
     }
 
@@ -79,7 +80,7 @@ class ChecklistItemController extends Controller
      */
     public function destroy(workspace $workspace, project $project, task $task, Checklist $checklist, ChecklistItem $item)
     {
-        $this->authorize('update', $task);
+        $this->authorize('delete', $item);
         $item->delete();
 
         return response()->json([
@@ -91,14 +92,14 @@ class ChecklistItemController extends Controller
     // تغییر وضعیت تیک (Complete / Incomplete)
     public function tik(workspace $workspace, project $project, task $task, Checklist $checklist, ChecklistItem $item)
     {
-        $this->authorize('update', $task);
+        $this->authorize('update', $item);
         $item->update([
             'is_completed' => !$item->is_completed
         ]);
 
         return response()->json([
             'message' => 'وضعیت آیتم به‌روزرسانی شد',
-            'data' => $item,
+            'data' => new ChecklistitemTikResource($item),
             'progress' => $checklist->fresh()->progress,
         ]);
     }

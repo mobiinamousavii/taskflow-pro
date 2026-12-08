@@ -14,7 +14,6 @@ class TaskPolicy
             && $project->hasMember($user);
     }
 
-
     public function create(User $user, Project $project): bool
     {
         return $user->hasWorkspacePermission($project->workspace, 'create_task')

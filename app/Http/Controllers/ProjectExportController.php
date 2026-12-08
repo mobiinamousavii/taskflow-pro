@@ -16,6 +16,7 @@ class ProjectExportController extends Controller
 
         $tasks = $project->tasks()
             ->with(['status', 'assignee'])
+            ->withSum('timelogs', 'minutes')
             ->get();
 
         $headers = [
@@ -48,7 +49,7 @@ class ProjectExportController extends Controller
             // درج داده‌های هر تسک
             foreach ($tasks as $task) {
                 $estimated = $task->estimated_hours ?? 0;
-                $loggedMinutes = $task->timeLogs()->sum('minutes');
+                $loggedMinutes = $task->timelogs_sum_minutes ?? 0;
                 $loggedHours = $loggedMinutes ? round($loggedMinutes / 60, 2) : 0;
 
                 fputcsv($file, [

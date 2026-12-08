@@ -3,6 +3,9 @@
 namespace App\Http\Controllers;
 
 use App\Events\TaskActivityEvent;
+use App\Http\Requests\KanbanRequest;
+use App\Http\Resources\Kanban\KanbanIndexResource;
+use App\Http\Resources\Kanban\KanbanUpdatePositionResource;
 use App\Models\Workspace;
 use App\Models\Project;
 use App\Models\project_status;
@@ -19,7 +22,7 @@ class KanbanController extends Controller
      */
     public function index(Workspace $workspace, Project $project)
     {
-        $this->authorize('view', $project);
+        $this->authorize('viewAny', [project_status::class,$project]);
         $statuses = $project->status()->with([
             'task' => function ($query) use ($project) {
                 $query->where('project_id', $project->id)
@@ -28,27 +31,21 @@ class KanbanController extends Controller
             'task.assignee',
             'task.creator',
             'task.status'
-        ])->get();
+        ])->orderBy('position')->get();
 
         return response()->json([
             'status' => 'success',
-            'data' => $statuses,
+            'data'   => KanbanIndexResource::collection($statuses),
         ]);
     }
 
     /**
      * به‌روزرسانی وضعیت و موقعیت تسک هنگام جابه‌جایی در کانبان
      */
-    public function updatePosition(Request $request, Workspace $workspace, Project $project, Task $task)
+    public function updatePosition(KanbanRequest $request, Workspace $workspace, Project $project, Task $task)
     {
-        $this->authorize('update', [$workspace, $project, $task]);
-        $request->validate([
-            'status_id' => [
-                'required',
-                Rule::exists('project_statuses', 'id')->where('project_id', $project->id),
-            ],
-            'position' => 'required|integer|min:0',
-        ]);
+        $this->authorize('update', $task);
+        $validated = $request->validated();
 
         if ($task->is_overdue) {
             return response()->json([
@@ -57,36 +54,41 @@ class KanbanController extends Controller
             ], 422);
         }
 
-        $newstatus = project_status::find($request->status_id);
+        $newstatus = project_status::find($validated['status_id']);
         $olddata = $task->toArray();
+        $targetStatusId = $validated['status_id'];
+        $requestedPosition = (int) $validated['position'];
 
-        $oldPosition = $task->position;
-        $oldStatusId = $task->status_id;
-        $targetStatusId = $request->status_id;
+        DB::transaction(function () use ($olddata, $task, $targetStatusId, $requestedPosition, $newstatus) {
+            // قفل کردن تسک و ستون‌های درگیر برای جلوگیری از تداخل درخواست‌های هم‌زمان
+            $lockedTask = Task::where('id', $task->id)->lockForUpdate()->firstOrFail();
+            $oldPosition = $lockedTask->position;
+            $oldStatusId = $lockedTask->status_id;
 
-        // تعداد کل تسک‌های ستون مقصد (بدون محاسبه خود این تسک)
-        $countInTarget = Task::where('status_id', $targetStatusId)
-            ->where('id', '!=', $task->id)
-            ->count();
+            $statusIdsToLock = array_unique([$oldStatusId, $targetStatusId]);
+            Task::whereIn('status_id', $statusIdsToLock)->lockForUpdate()->get();
 
-        // چون پوزیشن از صفر شروع میشه، حداکثر پوزیشن مجاز برابر با تعداد تسک‌هاست (اگه ستون خالی باشه میشه 0)
-        $newPosition = min($request->position, $countInTarget);
+            // تعداد کل تسک‌های ستون مقصد (بدون محاسبه خود این تسک)
+            $countInTarget = Task::where('status_id', $targetStatusId)
+                ->where('id', '!=', $lockedTask->id)
+                ->count();
 
-        DB::transaction(function () use ($task, $oldStatusId, $targetStatusId, $oldPosition, $newPosition, $newstatus) {
+            // چون پوزیشن از صفر شروع میشه، حداکثر پوزیشن مجاز برابر با تعداد تسک‌هاست (اگه ستون خالی باشه میشه 0)
+            $newPosition = min($requestedPosition, $countInTarget);
 
             // حالت اول: جابه‌جایی درونِ یک ستون
             if ($oldStatusId == $targetStatusId) {
                 if ($oldPosition < $newPosition) {
                     // حرکت به سمت پایین
                     Task::where('status_id', $targetStatusId)
-                        ->where('id', '!=', $task->id)
+                        ->where('id', '!=', $lockedTask->id)
                         ->where('position', '>', $oldPosition)
                         ->where('position', '<=', $newPosition)
                         ->decrement('position');
                 } elseif ($oldPosition > $newPosition) {
                     // حرکت به سمت بالا
                     Task::where('status_id', $targetStatusId)
-                        ->where('id', '!=', $task->id)
+                        ->where('id', '!=', $lockedTask->id)
                         ->where('position', '>=', $newPosition)
                         ->where('position', '<', $oldPosition)
                         ->increment('position');
@@ -96,7 +98,7 @@ class KanbanController extends Controller
             else {
                 // پر کردن جای خالی در ستونِ مبدأ
                 Task::where('status_id', $oldStatusId)
-                    ->where('id', '!=', $task->id)
+                    ->where('id', '!=', $lockedTask->id)
                     ->where('position', '>', $oldPosition)
                     ->decrement('position');
 
@@ -107,22 +109,23 @@ class KanbanController extends Controller
             }
 
             // آپدیت نهایی تسک جاری
-            $task->update([
+            $lockedTask->update([
                 'status_id' => $targetStatusId,
                 'position' => $newPosition,
-                'completed_at' => $newstatus->is_completed ? ($task->completed_at ?? now()) : null,
+                'completed_at' => $newstatus->is_completed ? ($lockedTask->completed_at ?? now()) : null,
                 // اگه ستون تموم شده بود و قبلا زمان تکمیل داشت همونو نگه دار
             ]);
+
+            DB::afterCommit(function () use ($lockedTask, $olddata) {
+                $newdata = $lockedTask->fresh()->toArray();
+                TaskActivityEvent::dispatch($lockedTask, 'kanban_moved', $olddata, $newdata);
+            });
         });
-
-        $newdata = $task->fresh()->toArray();
-
-        TaskActivityEvent::dispatch($task, 'kanban_moved', $olddata, $newdata);
 
         return response()->json([
             'status' => 'success',
             'message' => 'موقعیت و وضعیت تسک با موفقیت به‌روزرسانی شد.',
-            'data' => $task->load('status')
+            'data'    => new KanbanUpdatePositionResource($task->fresh()->load('status')),
         ]);
     }
 }

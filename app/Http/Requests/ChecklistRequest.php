@@ -23,16 +23,17 @@ class ChecklistRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'task_id'=>'required|exists:tasks,id',
-            'title'=>'required|string',
+            // 'task_id'=>'required|exists:tasks,id',
+            // 'title'=>'required|string',
+            'title' => 'required|string',
         ];
     }
 
-        public function messages(): array
+   public function messages(): array
     {
         return [
-            'task_id.required'=>'تسک مورد نظر را انتخاب کنید',
-            'title.reuired'=>'نام چک لیست الزامیست',
+            'task_id.required' => 'تسک مورد نظر را انتخاب کنید',
+            'title.required'   => 'نام چک لیست الزامیست',
         ];
     }
 }

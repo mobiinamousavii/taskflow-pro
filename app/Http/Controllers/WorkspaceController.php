@@ -2,6 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Http\Requests\AddWorkspaceMemberRequest;
+use App\Http\Requests\StoreRoleWorkspaceRequest;
+use App\Http\Requests\WorkspaceRequest;
+use App\Http\Resources\RoleResource;
+use App\Http\Resources\UserResource;
+use App\Http\Resources\Workspace\WorkspaceIndexResource;
+use App\Http\Resources\Workspace\WorkspaceMemberResource;
+use App\Http\Resources\Workspace\WorkspaceRoleResource;
+use App\Http\Resources\Workspace\WorkspaceShowResource;
+use App\Http\Resources\Workspace\WorkspaceStoreResource;
+use App\Http\Resources\Workspace\WorkspaceStoreRoleResource;
+use App\Http\Resources\Workspace\WorkspaceUpdateResource;
+use App\Http\Resources\WorkspaceResource;
 use App\Models\Role;
 use App\Models\User;
 use App\Models\Workspace;
@@ -30,7 +43,7 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data' => $workspaces
+            'data' => WorkspaceIndexResource::collection($workspaces),
         ]);
     }
 
@@ -45,18 +58,15 @@ class WorkspaceController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(Request $request): JsonResponse
+    public function store(WorkspaceRequest $request): JsonResponse
     {
-        $request->validate([
-            'name' => 'required|string|max:255',
-            'description' => 'nullable|string',
-        ]);
+        $validated = $request->validated();
 
-        return DB::transaction(function () use ($request) {
+        return DB::transaction(function () use ($request, $validated) {
             $workspace = Workspace::create([
                 'owner_id' => Auth::id(),
-                'name' => $request->name,
-                'description' => $request->description,
+                'name' => $validated['name'] ?? 'ورک اسپیس جدید',
+                'description' => $validated['description'] ?? null,
             ]);
 
             $ownerRole = Role::firstOrCreate(
@@ -76,7 +86,7 @@ class WorkspaceController extends Controller
             return response()->json([
                 'status' => 'success',
                 'message' => 'ورک اسپیس با موفقیت ایجاد شد',
-                'workspace' => $workspace->load('roles'),
+                'workspace' => new WorkspaceStoreResource($workspace->load('roles')),
             ]);
         });
     }
@@ -89,7 +99,7 @@ class WorkspaceController extends Controller
         $this->authorize('view', $workspace);
         return response()->json([
             'status' => 'success',
-            'data' => $workspace
+            'data' => new WorkspaceShowResource($workspace),
         ]);
     }
     /**
@@ -103,20 +113,17 @@ class WorkspaceController extends Controller
     /**
      * Update the specified resource in storage.
      */
-    public function update(Request $request, Workspace $workspace): JsonResponse
+    public function update(WorkspaceRequest $request, Workspace $workspace): JsonResponse
     {
         $this->authorize('update', $workspace);
-        $validated = $request->validate([
-            'name' => 'sometimes|required|string|max:255',
-            'description' => 'nullable|string',
-        ]);
+        $validated = $request->validated();
 
         $workspace->update($validated);
 
         return response()->json([
             'status' => 'success',
             'message' => 'ورک‌اسپیس با موفقیت به‌روزرسانی شد.',
-            'data' => $workspace
+            'data' => new WorkspaceUpdateResource($workspace),
         ]);
     }
 
@@ -142,32 +149,29 @@ class WorkspaceController extends Controller
         $this->authorize('view', $workspace);
         return response()->json([
             'status' => 'success',
-            'data' => $workspace->users
+            'data' => WorkspaceMemberResource::collection($workspace->users),
         ]);
     }
 
     /**
      *  اضافه کردن عضو به ورک‌اسپیس
      */
-    public function addmember(Request $request, Workspace $workspace): JsonResponse
+    public function addmember(AddWorkspaceMemberRequest $request, Workspace $workspace): JsonResponse
     {
         $this->authorize('addMember', $workspace);
-        $request->validate([
-            'email' => 'required|email|exists:users,email',
-            'role'  => 'required|string'
-        ]);
+        $validated = $request->validated();
 
-        $userToAdd = User::where('email', $request->email)->first();
+        $userToAdd = User::where('email', $validated['email'])->first();
 
         if ($workspace->users()->where('user_id', $userToAdd->id)->exists()) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'این کاربر قبلاً عضو ورک‌اسپیس شده است.'
-            ],422);
+            ], 422);
         }
 
         $role = Role::where('workspace_id', $workspace->id)
-            ->where('name', $request->role)
+            ->where('id', $validated['role_id'])
             ->first();
 
         if (!$role) {
@@ -197,39 +201,27 @@ class WorkspaceController extends Controller
 
         return response()->json([
             'status' => 'success',
-            'data' => $roles
+            'data' => WorkspaceRoleResource::collection($roles),
         ]);
     }
 
     /**
      * ایجاد رول توسط اونر هر ورک اسپیس برای همون ورک اسپیس
      */
-    public function storeRole(Request $request, Workspace $workspace): JsonResponse
+    public function storeRole(StoreRoleWorkspaceRequest $request, Workspace $workspace): JsonResponse
     {
         $this->authorize('manageRoles', $workspace);
-        $request->validate([
-            'name' => [
-                'required',
-                'string',
-                'max:100',
-                Rule::unique('roles')->where(function ($query) use ($workspace) {
-                    return $query->where('workspace_id', $workspace->id);
-                }),
-            ],
-            'label' => 'nullable|string|max:255',
-            'permissions' => 'required|array',
-            'permissions.*' => 'exists:permissions,id',
-        ]);
+        $validated = $request->validated();
 
-        return DB::transaction(function () use ($request, $workspace) {
+        return DB::transaction(function () use ($validated, $workspace) {
             $role = Role::create([
                 'workspace_id' => $workspace->id,
-                'name' => $request->name,
-                'label' => $request->label ?? $request->name,
+                'name' => $validated['name'],
+                'label' => $validated['label'] ?? $validated['name'],
             ]);
 
             $rolePermissions = [];
-            foreach ($request->permissions as $permissionId) {
+            foreach ($validated['permissions'] ?? [] as $permissionId) {
                 $rolePermissions[] = [
                     'workspace_id' => $workspace->id,
                     'role_id' => $role->id,
@@ -246,7 +238,7 @@ class WorkspaceController extends Controller
             return response()->json([
                 'status' => 'success',
                 'message' => 'نقش جدید با موفقیت در این ورک‌اسپیس ساخته شد.',
-                'data' => $role->load('permissions')
+                'data' => new WorkspaceStoreRoleResource($role->load('permissions')),
             ]);
         });
     }
