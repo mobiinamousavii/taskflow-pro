@@ -7,6 +7,7 @@ use App\Models\Task;
 use App\Notifications\TaskDeadlineNotification;
 use App\Notifications\TaskOverdueNotification;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\Cache;
 
 //command یه دستور اختصاصیه که خودم میسازم تا کدارو مستقیم از ترمینال یا خودکار تو بک گراند اجراکنه   
 // برعکس کنترلر که وابسته به درخواست کاربره تا اجرا بشه
@@ -21,43 +22,32 @@ class CheckTaskDeadlines extends Command
     // توضیحات کوتاه درباره کار این دستور
     protected $description = 'بررسی تسک‌های در حال انقضا و ارسال اعلان ددلاین';
 
+    // تو کد من کش یه یادداشته: «اعلان این تسک رو قبلاً فرستادم». برای دو روز نگهش دار و بعد خودش پاک میشه.
     public function handle()
     {
         $now = Carbon::now();
 
-        // تسک‌های نزدیک به ددلاین (تا ۲۴ ساعت آینده) و تموم نشده
         $upcomingTasks = Task::whereNull('completed_at')
             ->whereBetween('deadline', [$now, $now->copy()->addHours(24)])
             ->get();
 
         foreach ($upcomingTasks as $task) {
-            if ($task->assignee) {
-                $alreadySent = $task->assignee->notifications()
-                    ->where('type', TaskDeadlineNotification::class)
-                    ->where('data->task_id', $task->id)
-                    ->where('created_at', '>=', Carbon::parse($task->deadline)->subHours(24))
-                    ->exists();
+            // Cache::add فقط یک بار true می‌دهد، حتی اگر دو اجرا همزمان باشند
+            $isFirst = Cache::add('deadline-sent-' . $task->id . '-' . $task->deadline->timestamp, true, now()->addDays(2));
+            // کلید کش رو به تاریخ مهلت وصل میکنه تا اگه مهلت عوض شد اعلان جدید بره:
 
-                if (!$alreadySent) {
-                    $task->assignee->notify(new TaskDeadlineNotification($task));
-                }
+            if ($isFirst && $task->assignee) {
+                $task->assignee->notify(new TaskDeadlineNotification($task));
             }
         }
 
-        //تسک‌های Overdue: به مسئول اعلان و ایمیل بده (یک بار برای هر مهلت)
         $overdueTasks = Task::overdue()->get();
 
         foreach ($overdueTasks as $task) {
-            if ($task->assignee) {
-                $alreadySent = $task->assignee->notifications()
-                    ->where('type', TaskOverdueNotification::class)
-                    ->where('data->task_id', $task->id)
-                    ->where('created_at', '>=', $task->deadline)
-                    ->exists();
+            $isFirst = Cache::add('overdue-sent-' . $task->id, true, now()->addDays(30));
 
-                if (!$alreadySent) {
-                    $task->assignee->notify(new TaskOverdueNotification($task));
-                }
+            if ($isFirst && $task->assignee) {
+                $task->assignee->notify(new TaskOverdueNotification($task));
             }
         }
 

@@ -4,6 +4,8 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class project extends Model
 {
@@ -47,11 +49,20 @@ class project extends Model
 
 
     // موقع نوشتن تست اضافه کردم
+    // public function hasMember($user): bool
+    // {
+    //     return $this->workspace->owner_id == $user->id
+    //         || $this->created_by == $user->id
+    //         || $this->users()->where('users.id', $user->id)->exists();
+    // }
+
     public function hasMember($user): bool
     {
-        return $this->workspace->owner_id == $user->id
-            || $this->created_by == $user->id
-            || $this->users()->where('users.id', $user->id)->exists();
+        if ($this->workspace->owner_id == $user->id) {
+            return true;
+        }
+
+        return $this->users()->where('users.id', $user->id)->exists();
     }
     // یه سوالو جواب میده ایا کاربر عضو این پروژه هست یا نه
 
@@ -65,11 +76,22 @@ class project extends Model
     //     });
     // }
 
-   protected static function booted(): void
+    protected static function booted(): void
     {
         static::deleting(function (Project $project) {
-            $project->tasks()->each(function ($task) {
-                $task->delete();
+            $paths = Attachment::whereIn('task_id', $project->tasks()->select('id'))
+                ->pluck('file_path');
+
+            Attachment::whereIn('task_id', $project->tasks()->select('id'))->delete();
+
+            $project->tasks()->delete();
+
+            DB::afterCommit(function () use ($paths) {
+                foreach ($paths as $path) {
+                    if ($path && Storage::disk('local')->exists($path)) {
+                        Storage::disk('local')->delete($path);
+                    }
+                }
             });
         });
     }

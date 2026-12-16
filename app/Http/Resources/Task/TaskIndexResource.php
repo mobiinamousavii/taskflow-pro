@@ -27,10 +27,19 @@ class TaskIndexResource extends JsonResource
             'start_date' => $this->start_date,
             'deadline' => $this->deadline,
             'completed_at' => $this->completed_at,
+            'is_blocked' => $this->is_blocked,
             'created_at' => $this->created_at,
             'status' => $this->whenLoaded('status'),
-            'assignee' => $this->whenLoaded('assignee'),
-            'creator' => $this->whenLoaded('creator'),
+            'assignee' => $this->whenLoaded('assignee', fn() => [
+                'id' => $this->assignee->id,
+                'name' => $this->assignee->name,
+                'username' => $this->assignee->username,
+            ]),
+            'creator' => $this->whenLoaded('creator', fn() => [
+                'id' => $this->creator->id,
+                'name' => $this->creator->name,
+                'username' => $this->creator->username,
+            ]),
         ];
     }
 }

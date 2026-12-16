@@ -305,4 +305,26 @@ class AttachmentTest extends TestCase
 
         $this->getJson($this->url("{$attachment->id}/download"))->assertNotFound();
     }
+
+    //     public function test_deleting_project_removes_file_from_disk(): void
+    // {
+    //     Storage::fake('local');
+    //     [$owner, $workspace] = $this->makeWorkspace();
+    //     $project = $this->makeProject($workspace, $owner);
+    //     $task = $this->makeTask($project, $owner);
+
+    //     Storage::disk('local')->put('attachments/doc.pdf', 'x');
+    //     Attachment::create([
+    //         'task_id' => $task->id,
+    //         'user_id' => $owner->id,
+    //         'original_name' => 'doc.pdf',
+    //         'file_path' => 'attachments/doc.pdf',
+    //         'file_size' => 1,
+    //         'file_type' => 'application/pdf',
+    //     ]);
+
+    //     $project->delete();
+
+    //     Storage::disk('local')->assertMissing('attachments/doc.pdf');
+    // }
 }

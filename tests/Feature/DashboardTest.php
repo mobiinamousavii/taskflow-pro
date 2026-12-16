@@ -145,13 +145,13 @@ class DashboardTest extends TestCase
     {
         $todo = $this->getStatus('todo');
         $done = $this->getStatus('done');
-        $review = $this->getStatus('review');
+        $inprogress = $this->getStatus('inprogress');
 
         $member = $this->makeMember($this->workspace, ['view_projects'], $this->project);
 
         // در حال انجام: بدون ددلاین
         $inProgressNoDeadline = $this->makeTask($this->project, $this->owner, [
-            'status_id' => $todo->id,
+            'status_id' => $inprogress->id,
             'assignee_id' => $member->id,
         ]);
 
@@ -170,7 +170,7 @@ class DashboardTest extends TestCase
 
         // در حال انجام با ددلاین آینده
         $this->makeTask($this->project, $this->owner, [
-            'status_id' => $review->id,
+            'status_id' => $inprogress->id,
             'deadline' => now()->addDays(3),
         ]);
 

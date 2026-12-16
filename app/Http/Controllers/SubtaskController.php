@@ -42,8 +42,12 @@ class SubtaskController extends Controller
         $this->authorize('create', [subtask::class , $task]);
         $data = $request->validated();
 
+        $title = filled($data['title'] ?? null)
+        ? $data['title']
+        : (string) ($task->subtasks()->count() + 1);
+
         $subtasks = $task->subtasks()->create([
-            'title' => $data['title'],
+            'title' => $title,
             'is_complete' => false,
         ]);
 

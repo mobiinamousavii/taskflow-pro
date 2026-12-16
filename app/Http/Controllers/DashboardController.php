@@ -86,12 +86,18 @@ class DashboardController extends Controller
 
         // تسک‌های در حال پیشرفت (In Progress): 
         // استاتوسِ تکمیل‌شده ندارن و ددلاینشون نگذشته  (یعنی اوردو نیستن)
-        $inProgressTasks = $tasks->filter(function ($task) use ($now) {
-            $isCompleted = $task->status && $task->status->is_completed;
-            $isOverdue = $task->deadline && Carbon::parse($task->deadline)->isPast();
+        // $inProgressTasks = $tasks->filter(function ($task) use ($now) {
+        //     $isCompleted = $task->status && $task->status->is_completed;
+        //     $isOverdue = $task->deadline && Carbon::parse($task->deadline)->isPast();
 
-            return !$isCompleted && !$isOverdue;
+        //     return !$isCompleted && !$isOverdue;
+        // })->count();
+
+ 
+        $inProgressTasks = $tasks->filter(function ($task){
+        return $task->status && $task->status->name === 'inprogress';
         })->count();
+
 
         $progressPercentage = $totalTasks > 0 ? round(($completedTasks / $totalTasks) * 100, 2) : 0;
 

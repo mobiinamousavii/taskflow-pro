@@ -61,7 +61,7 @@ class PermissionSeeder extends Seeder
 
             ['name' => 'ایجاد کامنت', 'slug' => 'create_comment'],
             ['name' => 'ویرایش کامنت', 'slug' => 'edit_comment'],
-            ['name' => 'حذف کامنت', 'slug' => 'delete_comment '],
+            ['name' => 'حذف کامنت', 'slug' => 'delete_comment'],
 
             ['name' => 'ایجاد فایل', 'slug' => 'create_attachment'],
             ['name' => 'ویرایش فایل', 'slug' => 'edit_attachment'],

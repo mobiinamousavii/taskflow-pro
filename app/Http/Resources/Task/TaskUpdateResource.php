@@ -27,6 +27,7 @@ class TaskUpdateResource extends JsonResource
             'start_date' => $this->start_date,
             'deadline' => $this->deadline,
             'completed_at' => $this->completed_at,
+            'is_blocked'=>$this->is_blocked,
             'updated_at' => $this->updated_at,
         ];
     }

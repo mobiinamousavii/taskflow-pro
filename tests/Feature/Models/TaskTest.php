@@ -248,6 +248,7 @@ class TaskTest extends TestCase
     }
     public function test_overdue_and_due_date_scopes(): void
     {
+        Carbon::setTestNow('2026-12-05 10:00:00');
         $targetDate = Carbon::parse('2026-12-10');
 
         // تسک منقضی: گذشته، تمام‌نشده، و روزش با targetDate فرق دارد
@@ -268,5 +269,7 @@ class TaskTest extends TestCase
         $dueResults = task::dueDate($targetDate->toDateString())->pluck('id');
         $this->assertTrue($dueResults->contains($dueOnDate->id));
         $this->assertFalse($dueResults->contains($overdue->id));
+
+        Carbon::setTestNow();
     }
 }

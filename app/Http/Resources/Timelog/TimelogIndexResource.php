@@ -22,7 +22,7 @@ class TimelogIndexResource extends JsonResource
             'minutes' => $this->minutes,
             'description' => $this->description,
             'logged_at' => $this->logged_at,
-            'created_at' => $this->create_at,
+            'created_at' => $this->created_at,
             'user' => new UserResource($this->whenLoaded('user')),
         ];
     }

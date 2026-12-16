@@ -123,10 +123,21 @@ class ProjectTest extends TestCase
 
     //  HAS MEMBER
 
-    public function test_has_member_returns_true_for_workspace_owner_and_project_creator(): void
+    public function test_has_member_returns_true_for_workspace_owner_and_project_attached_creator(): void
     {
         $this->assertTrue($this->project->hasMember($this->workspaceOwner));
-        $this->assertTrue($this->project->hasMember($this->projectCreator));
+        $this->assertFalse($this->project->hasMember($this->projectCreator));
+
+        $roleId = DB::table('roles')->insertGetId([
+            'workspace_id' => $this->project->workspace_id,
+            'name' => 'creator_role',
+            'label' => 'Creator Role',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->project->users()->attach($this->projectCreator->id, ['role_id' => $roleId]);
+        $this->assertTrue($this->project->fresh()->hasMember($this->projectCreator));
     }
     public function test_has_member_returns_true_for_attached_project_user(): void
     {

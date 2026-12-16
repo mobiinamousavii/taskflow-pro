@@ -27,6 +27,13 @@ class TaskTest extends TestCase
     {
         parent::setUp();
 
+
+        // dd([
+        //     'env'      => app()->environment(),
+        //     'default'  => config('database.default'),
+        //     'database' => config('database.connections.mysql.database'),
+        //     'env_db'   => env('DB_DATABASE'),
+        // ]);
         [$this->owner, $this->workspace] = $this->makeWorkspace();
         $this->project = $this->makeProject($this->workspace, $this->owner);
         $this->status = $this->project->status()->orderBy('position')->first();
@@ -397,7 +404,7 @@ class TaskTest extends TestCase
 
         $this->putJson($this->taskUrl($task), [
             'title' => 'عنوان جدید تسک',
-            'status_id' => $todo->id,
+            // 'status_id' => $todo->id,
             'assignee_id' => $newAssignee->id,
             'priority' => 'urgent',
             'deadline' => now()->addDays(5)->toDateTimeString(),
@@ -489,9 +496,10 @@ class TaskTest extends TestCase
 
         $this->putJson($this->taskUrl($task), [
             'status_id' => $this->status->id,
-        ])->assertSuccessful();
-
-        $this->assertNull($task->fresh()->completed_at);
+        ])->assertStatus(422)
+            ->assertJson([
+                'message' => 'برای تغییر ستون از جابه‌جایی کانبان استفاده کنید.',
+            ]);
     }
 
     // ویرایش توضیحات تسک تموم شده تاریخ تکمیل رو عوض نمیکنه

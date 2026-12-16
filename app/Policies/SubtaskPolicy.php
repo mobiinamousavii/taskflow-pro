@@ -40,12 +40,12 @@ class SubtaskPolicy
     /**
      * Determine whether the user can update the model.
      */
-    // public function update(User $user, subtask $subtask): bool
-    // {
-    //     $project = $subtask->task->project;
-    //     return $user->hasWorkspacePermission($project->workspace, 'update_subtask')
-    //         && $project->hasMember($user);
-    // }
+    public function update(User $user, subtask $subtask): bool
+    {
+        $project = $subtask->task->project;
+        return $user->hasWorkspacePermission($project->workspace, 'update_subtask')
+            && $project->hasMember($user);
+    }
 
     /**
      * Determine whether the user can delete the model.

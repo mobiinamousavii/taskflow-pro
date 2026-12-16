@@ -32,19 +32,17 @@ class WorkspaceInvitationMail extends Mailable implements ShouldQueue
 
     public function content(): Content
     {
-        $workspaceName = $this->invitation->workspace->name ?? 'ورک‌اسپیس';
-        $registerUrl = url('/register?email=' . urlencode($this->invitation->email) . '&invitation_token=' . $this->invitation->token);
+        $workspaceName = e($this->invitation->workspace->name ?? 'ورک‌اسپیس');
+        $url = route('invitations.show', $this->invitation->token);
 
         return new Content(
             htmlString: "
-                <div dir='rtl' style='font-family: Tahoma, sans-serif; line-height: 1.8;'>
-                    <h3>دعوت به ورک‌اسپیس «{$workspaceName}»</h3>
-                    <p>شما به ورک‌اسپیس <strong>{$workspaceName}</strong> دعوت شده‌اید.</p>
-                    <p>برای پیوستن به این ورک‌اسپیس، ابتدا با همین ایمیل در سیستم ثبت‌نام کنید و سپس از توکن زیر برای پذیرش دعوت استفاده کنید:</p>
-                    <p><strong>توکن دعوت شما:</strong> <code>{$this->invitation->token}</code></p>
-                    <p><a href='{$registerUrl}'>ثبت‌نام در سیستم</a></p>
-                </div>
-            "
+            <div dir='rtl' style='font-family: Tahoma, sans-serif; line-height: 1.8;'>
+                <h3>دعوت به ورک‌اسپیس «{$workspaceName}»</h3>
+                <p>شما به ورک‌اسپیس <strong>{$workspaceName}</strong> دعوت شده‌اید.</p>
+                <p><a href='{$url}'>مشاهده و پاسخ به دعوت</a></p>
+            </div>
+        "
         );
     }
 }

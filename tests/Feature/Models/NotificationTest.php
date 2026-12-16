@@ -6,6 +6,7 @@ use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskAssignedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
 
 class NotificationTest extends TestCase
@@ -15,6 +16,7 @@ class NotificationTest extends TestCase
     public function test_user_can_receive_and_read_notification()
     {
         config(['queue.default' => 'sync']);
+        Mail::fake();
 
         $user = User::factory()->create();
 

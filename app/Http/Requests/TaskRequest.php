@@ -30,7 +30,7 @@ class TaskRequest extends FormRequest
 
         return [
             'status_id' => [
-                'required',
+                'sometimes',
                 Rule::exists('project_statuses', 'id')->where('project_id', $projectid),
             ],
             'title' => 'nullable|string|max:255',

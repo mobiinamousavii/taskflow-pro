@@ -171,7 +171,7 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($invitedUser);
-        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
+        $this->postJson("/api/invitations/{$invitation->token}/accept")
             ->assertSuccessful()
             ->assertJson([
                 'status' => 'success',
@@ -206,7 +206,7 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($invitedUser);
-        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
+        $this->postJson("/api/invitations/{$invitation->token}/accept")
             ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
@@ -235,7 +235,7 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($wrongUser);
-        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
+        $this->postJson("/api/invitations/{$invitation->token}/accept")
             ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
@@ -259,14 +259,14 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($user);
-        $this->postJson('/api/v1/invitations/used-token-123/accept')
+        $this->postJson('/api/invitations/used-token-123/accept')
             ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
                 'message' => 'دعوت‌نامه نامعتبر است یا قبلاً استفاده شده است.',
             ]);
 
-        $this->postJson('/api/v1/invitations/non-existent-token/accept')
+        $this->postJson('/api/invitations/non-existent-token/accept')
             ->assertStatus(422);
     }
 

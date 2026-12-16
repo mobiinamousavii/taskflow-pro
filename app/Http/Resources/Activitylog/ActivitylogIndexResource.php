@@ -18,6 +18,8 @@ class ActivityLogIndexResource extends JsonResource
             'description' => $this->description,
             'created_at'  => $this->created_at,
             'user'        => $this->whenLoaded('user'),
+            'old_value'  => $this->old_value,
+            'new_value'  => $this->new_value,
         ];
     }
 }
