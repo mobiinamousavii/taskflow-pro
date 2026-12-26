@@ -38,8 +38,8 @@ class ProjectController extends Controller
 
         return response()->json([
             'status' => 'success',
-             'data'   => ProjectIndexResource::collection($projects),
-             ]);
+            'data'   => ProjectIndexResource::collection($projects),
+        ]);
     }
     /**
      * 
@@ -84,11 +84,11 @@ class ProjectController extends Controller
 
             foreach (
                 [
-                    ['name' => 'backlog', 'position' => 1, 'is_completed' => false],
-                    ['name' => 'todo', 'position' => 2, 'is_completed' => false],
-                    ['name' => 'inprogress', 'position' => 3, 'is_completed' => false],
-                    ['name' => 'review', 'position' => 4, 'is_completed' => false],
-                    ['name' => 'done', 'position' => 5, 'is_completed' => true],
+                    ['name' => 'backlog', 'position' => 1, 'is_completed' => false, 'is_in_progress' => false],
+                    ['name' => 'todo', 'position' => 2, 'is_completed' => false, 'is_in_progress' => false],
+                    ['name' => 'inprogress', 'position' => 3, 'is_completed' => false, 'is_in_progress' => true],
+                    ['name' => 'review', 'position' => 4, 'is_completed' => false, 'is_in_progress' => false],
+                    ['name' => 'done', 'position' => 5, 'is_completed' => true,  'is_in_progress' => false],
                 ] as $status
             ) {
                 $project->status()->create($status);
@@ -99,7 +99,7 @@ class ProjectController extends Controller
 
         return response()->json([
             'message' => 'پروژه با موفقیت ایجاد شد.',
-           'data'    => new ProjectStoreResource($project->load('status')),
+            'data'    => new ProjectStoreResource($project->load('status')),
         ], 201);
     }
     /**

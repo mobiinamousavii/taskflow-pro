@@ -21,13 +21,14 @@ class Activity_logController extends Controller
         $activities = $task->activity_log()
             ->with('user:id,name')
             ->latest()
-            ->paginate(20);
+            ->paginate(20)->withQueryString();
 
-        return response()->json([
-            'status' => 'success',
-            'message' => 'تایم‌لاین فعالیت‌ها با موفقیت دریافت شد.',
-            'data'    => ActivityLogIndexResource::collection($activities),
-        ]);
+        return ActivityLogIndexResource::collection($activities)
+            ->additional([
+                'status' => 'success',
+                'message' => 'تایم‌لاین فعالیت‌ها با موفقیت دریافت شد.',
+            ])
+            ->response();
     }
 
     /**

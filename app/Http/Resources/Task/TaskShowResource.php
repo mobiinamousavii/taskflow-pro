@@ -31,6 +31,7 @@ class TaskShowResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at'=>$this->updated_at,
             'status' => $this->whenLoaded('status'),
+            'estimated_hours'=>$this->estimated_hours,
                'assignee' => $this->whenLoaded('assignee', fn() => [
                 'id' => $this->assignee->id,
                 'name' => $this->assignee->name,

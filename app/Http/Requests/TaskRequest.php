@@ -28,14 +28,14 @@ class TaskRequest extends FormRequest
         $project = $this->route('project');
         $projectid = $project instanceof Project ? $project->id : $project;
 
-        return [
-            'status_id' => [
-                'sometimes',
-                Rule::exists('project_statuses', 'id')->where('project_id', $projectid),
-            ],
+        $rules = [
+            // 'status_id' => [
+            //     'required',
+            //     Rule::exists('project_statuses', 'id')->where('project_id', $projectid),
+            // ],
             'title' => 'nullable|string|max:255',
             'description' => 'nullable|string',
-            'priority' => 'nullable|in:low,medium,high,urgent',
+            'priority' => 'sometimes|in:low,medium,high,urgent',
             'assignee_id' => [
                 'nullable',
                 Rule::exists('project_users', 'user_id')->where('project_id', $projectid)
@@ -44,12 +44,13 @@ class TaskRequest extends FormRequest
             'deadline' => 'nullable|date|after_or_equal:start_date',
             'estimated_hours' => 'nullable|integer|min:0',
         ];
-    }
 
-    #[Override]
-    public function messages()
-    {
-        return [
-        ];
+        if ($this->isMethod('post')) {
+            $rules['status_id'] = [
+                'required',
+                Rule::exists('project_statuses', 'id')->where('project_id', $projectid)
+            ];
+        }
+        return $rules;
     }
 }

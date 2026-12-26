@@ -8,6 +8,7 @@ use App\Http\Controllers\ChecklistItemController;
 use App\Http\Controllers\CommentController;
 use App\Http\Controllers\RolePermissionController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InvitationPageController;
 use App\Http\Controllers\KanbanController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\ProjectController;
@@ -27,11 +28,14 @@ use Illuminate\Support\Facades\Route;
 // middleware('throttle:5,2') این برای تلاش های مکرره ینی هروقت بیش از حد تلاش کرد تو 5 دقیقه 2 دقیقه ارور داره
 Route::post('/login', [ApiAuthController::class, 'login'])->middleware('throttle:5,2');
 Route::post('/register', [ApiAuthController::class, 'register']);
-Route::get('/invitations/{token}', [Workspace_InvitationController::class, 'show']);
-Route::post('/invitations/{token}/accept', [Workspace_InvitationController::class, 'accept']);
-Route::post('/invitations/{token}/reject', [Workspace_InvitationController::class, 'reject']);
+// Route::get('/invitations/{token}', [InvitationPageController::class, 'show']);
+// Route::post('/invitations/{token}/accept', [InvitationPageController::class, 'accept']);
+// Route::post('/invitations/{token}/reject', [InvitationPageController::class, 'reject']);
 
 Route::prefix('v1')->middleware(['auth:sanctum'])->as('api.')->group(function () {
+    Route::get('/invitations/{token}', [Workspace_InvitationController::class, 'show']);
+    Route::post('/invitations/{token}/accept', [Workspace_InvitationController::class, 'accept']);
+    Route::post('/invitations/{token}/reject', [Workspace_InvitationController::class, 'reject']);
     Route::get('/notifications', [NotificationController::class, 'index']);
     Route::get('/notifications/unread', [NotificationController::class, 'unread']);
     Route::post('/notifications/{id}/read', [NotificationController::class, 'markAsRead']);

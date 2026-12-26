@@ -8,89 +8,50 @@ use App\Models\Workspace;
 
 class ProjectPolicy
 {
-    /**
-     * دیدن لیست پروژه‌ها (چون هنوز پروژه خاصی نیست، فقط پرمیشن ورک‌اسپیس چک میشه)
-     */
     public function viewAny(User $user, Workspace $workspace): bool
     {
         return $user->hasWorkspacePermission($workspace, 'view_projects');
     }
 
-    /**
-     * دیدن یک پروژه خاص
-     */
     public function view(User $user, Project $project): bool
     {
-        //  اول: آیا کاربر عضو این پروژه هست
-        if (!$project->users()->where('user_id', $user->id)->exists()) {
-            return false;
-        }
-        //  دوم: آیا پرمیشن دیدن پروژه رو توی ورک‌اسپیس داره
-        return $user->hasWorkspacePermission($project->workspace, 'view_projects');
+        return $user->hasWorkspacePermission($project->workspace, 'view_projects')
+            && $project->hasMember($user);
     }
 
-    /**
-     * 
-     */
     public function create(User $user, Workspace $workspace): bool
     {
         return $user->hasWorkspacePermission($workspace, 'create_projects');
     }
 
-    /**
-     * 
-     */
     public function update(User $user, Project $project): bool
     {
-        if (!$project->users()->where('user_id', $user->id)->exists()) {
-            return false;
-        }
-        return $user->hasWorkspacePermission($project->workspace, 'edit_projects');
+        return $user->hasWorkspacePermission($project->workspace, 'edit_projects')
+            && $project->hasMember($user);
     }
 
-    /**
-     *
-     */
     public function delete(User $user, Project $project): bool
     {
-        if (!$project->users()->where('user_id', $user->id)->exists()) {
-            return false;
-        }
-        return $user->hasWorkspacePermission($project->workspace, 'delete_projects');
+        return $user->hasWorkspacePermission($project->workspace, 'delete_projects')
+            && $project->hasMember($user);
     }
 
-    /**
-     * 
-     * 
-     */
     public function getmembers(User $user, Project $project): bool
     {
-        if (!$project->users()->where('user_id', $user->id)->exists()) {
-            return false;
-        }
-        return $user->hasWorkspacePermission($project->workspace, 'getmembers_projects');
+        return $user->hasWorkspacePermission($project->workspace, 'getmembers_projects')
+            && $project->hasMember($user);
     }
 
-    /**
-     * اضافه کردن عضو به پروژه
-     */
     public function addmembers(User $user, Project $project): bool
     {
-        if (!$project->users()->where('user_id', $user->id)->exists()) {
-            return false;
-        }
-        return $user->hasWorkspacePermission($project->workspace, 'addmembers_projects');
+        return $user->hasWorkspacePermission($project->workspace, 'addmembers_projects')
+            && $project->hasMember($user);
     }
 
-    /**
-     * حذف عضو از پروژه
-     */
     public function removemembers(User $user, Project $project): bool
     {
-        if (!$project->users()->where('user_id', $user->id)->exists()) {
-            return false;
-        }
-        return $user->hasWorkspacePermission($project->workspace, 'removemembers_projects');
+        return $user->hasWorkspacePermission($project->workspace, 'removemembers_projects')
+            && $project->hasMember($user);
     }
 
     public function export(User $user, Project $project): bool
@@ -98,6 +59,7 @@ class ProjectPolicy
         return $user->hasWorkspacePermission($project->workspace, 'export_csv')
             && $project->hasMember($user);
     }
+
     public function restore(User $user, Project $project): bool
     {
         return false;

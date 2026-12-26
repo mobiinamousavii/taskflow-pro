@@ -18,6 +18,7 @@ class KanbanUpdatePositionResource extends JsonResource
             'position'     => $this->position,
             'completed_at' => $this->completed_at,
             'status'       => $this->whenLoaded('status'),
+            'is_blocked'   => $this->is_blocked,
         ];
     }
 }

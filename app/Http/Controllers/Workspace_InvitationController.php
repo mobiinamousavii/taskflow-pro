@@ -102,6 +102,12 @@ class Workspace_InvitationController extends Controller
     public function accept(Request $request, $token)
     {
         $user = $request->user();
+        if (! $user) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'لطفا ابتدا وارد حساب شوید',
+            ], 401);
+        }
 
         return DB::transaction(function () use ($token, $user) {
             // قفل کردن رکورد دعوت‌نامه برای جلوگیری از پذیرش هم‌زمان با یک توکن
@@ -154,6 +160,66 @@ class Workspace_InvitationController extends Controller
         });
     }
 
+    public function show(Request $request, string $token)
+    {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'لطفا ابتدا وارد حساب شوید',
+            ], 401);
+        }
+        $invitation = workspace_invitation::with('workspace')
+            ->where('token', $token)
+            ->where('status', 'pending')
+            ->where('expires_at', '>', now())
+            ->first();
+
+        if (! $invitation || $request->user()->email !== $invitation->email) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'دعوت‌نامه معتبر نیست.',
+            ], 404);
+        }
+
+        return response()->json([
+            'status' => 'success',
+            'data' => [
+                'workspace' => $invitation->workspace->only(['id', 'name']),
+                'expires_at' => $invitation->expires_at,
+            ],
+        ]);
+    }
+
+    public function reject(Request $request, string $token)
+    {
+        $user = $request->user();
+        if (! $user) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'لطفا ابتدا وارد حساب شوید',
+            ], 401);
+        }
+
+        $invitation = workspace_invitation::where('token', $token)
+            ->where('status', 'pending')
+            ->first();
+
+        if (! $invitation || $request->user()->email !== $invitation->email) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'دعوت‌نامه معتبر نیست.',
+            ], 404);
+        }
+
+        $invitation->update(['status' => 'cancelled']);
+
+        return response()->json([
+            'status' => 'success',
+            'message' => 'دعوت را رد کردید.',
+        ]);
+    }
+
     // وقتی دعوت رو حالت پندینگ قبل از اکسپت شدنه میشه لغوش کرد
     public function destroy(Request $request, workspace $workspace, workspace_invitation $invitation)
     {
@@ -163,7 +229,7 @@ class Workspace_InvitationController extends Controller
             return response()->json([
                 'status' => 'error',
                 'message' => 'فقط دعوت‌نامه‌های معلق قابل لغو هستند.'
-            ]);
+            ],422);
         }
 
         // تغییر وضعیت به cancelled یا حذف کامل رکورد

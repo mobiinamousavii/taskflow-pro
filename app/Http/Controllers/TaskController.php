@@ -29,7 +29,7 @@ class TaskController extends Controller
     public function index(Request $request, workspace $workspace, Project $project)
     {
         $this->authorize('viewAny', [Task::class, $project]);
-        $query = $project->tasks()->with(['assignee', 'creator', 'status']);
+        $query = $project->tasks()->with(['assignee', 'creator', 'status', 'dependencies']);
 
         //  کنترلر فقط با یه  خط برای هرکدوم، کار فیلترو  به اسکوپ‌های مدل میسپاره:
 
@@ -129,7 +129,7 @@ class TaskController extends Controller
     public function show(workspace $workspace, Project $project, Task $task)
     {
         $this->authorize('view', $task);
-        $task->load(['assignee', 'creator', 'status']);
+        $task->load(['assignee', 'creator', 'status', 'dependencies']);
 
         return response()->json([
             'status' => 'success',
@@ -160,14 +160,14 @@ class TaskController extends Controller
             }
         }
 
-        $validatedData = $request->validated();
-
-        if (isset($validatedData['status_id']) && (int) $validatedData['status_id'] !== (int) $task->status_id) {
+        $requestedStatusId = $request->input('status_id');
+        if ($requestedStatusId !== null && (int) $requestedStatusId !== (int) $task->status_id) {
             return response()->json([
-                'message' => 'برای تغییر ستون از جابه‌جایی کانبان استفاده کنید.',
+                'message' => 'برای تغییر ستون از درگ کردن استفاده کنید.',
             ], 422);
         }
 
+        $validatedData = $request->validated();
         unset($validatedData['status_id'], $validatedData['position'], $validatedData['completed_at']);
 
         $task->update($validatedData);

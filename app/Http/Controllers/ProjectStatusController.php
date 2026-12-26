@@ -13,15 +13,15 @@ use App\Models\workspace;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-// این کنترلر برای ساختن ورک فلوعه شخصیه هر پروژست
-// این واسه ساختن خود ستون هاست
-// اضافه کردن ستونها حذف ستونها  عوض کردن اسمش
+// این کنترلر برای ساختن ورک فلوی شخصی هر پروژه است
+// ساخت، ویرایش و حذف ستون‌های بورد
 class ProjectStatusController extends Controller
 {
-    // لیست وضعیت‌های یک پروژه
+    // لیست ستون‌های یک پروژه
     public function index(workspace $workspace, Project $project)
     {
-        $this->authorize('viewAny', [project_status::class , $project]);
+        $this->authorize('viewAny', [project_status::class, $project]);
+
         $statuses = $project->status()->orderBy('position')->get();
 
         return response()->json([
@@ -29,52 +29,85 @@ class ProjectStatusController extends Controller
         ]);
     }
 
-    // اضافه کردن استاتوس جدید
-    // برای پالیسی استور این فانکشن اپدیت دادم چون
-    // ستون جدید بورد رو اضافه میکنه و این یکار تغییر تو پروژست نه ساختنش
+    // ساخت ستون جدید
     public function store(ProjectStatusRequest $request, workspace $workspace, Project $project)
     {
-        $this->authorize('create', [project_status::class , $project]);
+        $this->authorize('create', [project_status::class, $project]);
+
         $validated = $request->validated();
 
-        // ترتیب: استاتوس جدید بعد از اخرین استاتوس اضافه مییشه
+        // ستون جدید بعد از آخرین ستون اضافه می‌شود
         $lastPosition = $project->status()->max('position') ?? 0;
 
         $status = $project->status()->create([
-            'name'         => $validated['name'],
-            'position'     => $lastPosition + 1,
+            'name' => $validated['name'],
+            'position' => $lastPosition + 1,
             'is_completed' => $validated['is_completed'] ?? false,
+            'is_in_progress' => $validated['is_in_progress'] ?? false,
         ]);
+
+        // فقط یک ستون می‌تواند تمام‌شده باشد
+        if ($status->is_completed) {
+            $project->status()
+                ->where('id', '!=', $status->id)
+                ->update(['is_completed' => false]);
+        }
+
+        if (! empty($validated['is_in_progress'])) {
+            $project->status()
+                ->where('id', '!=', $status->id)
+                ->update(['is_in_progress' => false]);
+        }
 
         return response()->json([
             'message' => 'وضعیت جدید اضافه شد',
-            'data'    => new ProjectStatusStoreResource($status),
+            'data' => new ProjectStatusStoreResource($status),
         ], 201);
     }
 
-    // تغییر اسم، ترتیب یا علامت تموم شده
+    // تغییر اسم، ترتیب یا تمام‌شده بودن ستون
     public function update(Request $request, workspace $workspace, Project $project, $status)
     {
         $status = $project->status()->findOrFail($status);
         $this->authorize('update', $status);
-        
 
-        // sometimesفقد اگه این فیلد فرستاده شد چکش کن 
         $validated = $request->validate([
-            'name'         => 'sometimes|required|string|max:100',
-            'position'     => 'sometimes|integer|min:1',
+            'name' => 'sometimes|required|string|max:100',
+            'position' => 'sometimes|integer|min:1',
             'is_completed' => 'sometimes|boolean',
+            'is_in_progress' => $validated['is_in_progress'] ?? false,
         ]);
 
-        DB::transaction(function () use ($status, $validated) {
+        DB::transaction(function () use ($status, $validated, $project) {
             $wasCompleted = (bool) $status->is_completed;
             $status->update($validated);
             $isCompleted = (bool) $status->is_completed;
+
+            // اگر این ستون تمام‌شده شد، بقیه‌ی ستون‌ها تمام‌نشده شوند
+            if ($isCompleted) {
+                $otherIds = $project->status()
+                    ->where('id', '!=', $status->id)
+                    ->pluck('id');
+
+                if (! empty($validated['is_in_progress'])) {
+                    $project->status()
+                        ->where('id', '!=', $status->id)
+                        ->update(['is_in_progress' => false]);
+                }
+
+                $project->status()
+                    ->where('id', '!=', $status->id)
+                    ->update(['is_completed' => false]);
+
+                Task::whereIn('status_id', $otherIds)
+                    ->update(['completed_at' => null]);
+            }
 
             if ($wasCompleted === $isCompleted) {
                 return;
             }
 
+            // زمان تکمیل تسک‌های این ستون را با وضعیت آن هماهنگ کن
             if ($isCompleted) {
                 Task::where('status_id', $status->id)
                     ->whereNull('completed_at')
@@ -84,19 +117,18 @@ class ProjectStatusController extends Controller
                     ->update(['completed_at' => null]);
             }
         });
+
         return response()->json([
             'message' => 'وضعیت به‌روزرسانی شد',
-            'data'    => new ProjectStatusUpdateResource($status->fresh()),
+            'data' => new ProjectStatusUpdateResource($status->fresh()),
         ]);
     }
 
-    // موقعی که تسک داخل ستون استاتوساست نباید استاتوس حذف شه
+    // حذف ستون (فقط وقتی خالی باشد)
     public function destroy(workspace $workspace, Project $project, $status)
     {
         $status = $project->status()->findOrFail($status);
         $this->authorize('delete', $status);
-        
-
         if (Task::where('status_id', $status->id)->exists()) {
             return response()->json([
                 'message' => 'این وضعیت تسک دارد. اول تسک‌ها را به وضعیت دیگری ببرید.',

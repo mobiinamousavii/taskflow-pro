@@ -52,7 +52,7 @@ class task extends Model
     public function dependencies()
     {
         return $this->belongsToMany(task::class, 'task_dependencies', 'task_id', 'depends_on_task_id')
-        ->withTimestamps();
+            ->withTimestamps();
     }
 
     // برای تسک های منتظر
@@ -65,6 +65,9 @@ class task extends Model
     // اگه یکی از اونا هنوز تموم نشده این تسک مسدوده
     public function getIsBlockedAttribute()
     {
+        if ($this->relationLoaded('dependencies')) {
+            return $this->dependencies->contains(fn($task) => is_null($task->completed_at));
+        }
         return $this->dependencies()->whereNull('completed_at')->exists();
     }
 
@@ -169,12 +172,25 @@ class task extends Model
     //         $task->attachments->each->delete();
     //     });
 
+    // این متد یه هوک چرخه حیاته. لاراول وقتی مدل رو برای اولین بار بارگزاری میکنه خودش این متدو
+    // خودکار  صدا میزنه تا قوانین که نوشته شده و واکنش های ثابت رو به اون مدل وصل کنه
+    //بدون اینکه مجبور باشم هربار تو کنترلر بنویسم
+    // بیشتر وقتا داخل بوتد از model events استفاده میشه 
+    // مثل deleting  updating creating  created  deleted  یا global scops
+    // ( مثلا برای ساختن پروژه5تا ستون ها خودکار ساخته شن) مقداردهی یا ساخت خودکار
+    // یا برای پاکسازی وابستگی ها  مثلا برای حذف یه پروژه  اتچمنت تسک هارو از دیسک پاک کنه
+    // یا برای اعتبارسنجی یا قفل های سطح مدل مثلا جلوگیری از حذف یه پروژه ای که شرایط خاص داره
     protected static function booted(): void
     {
         static::deleting(function (Task $task) {
-            $task->attachments()->each(function ($attachment) {
-                $attachment->delete();
-            });
+            $task->attachments()
+                // ->select(['id', 'task_id'])
+                ->orderBy('id')
+                ->chunkById(100, function ($attachments) {
+                    foreach ($attachments as $attachment) {
+                        $attachment->delete();
+                    }
+                });
         });
     }
     // }

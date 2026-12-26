@@ -3,10 +3,12 @@
 namespace Tests\Feature;
 
 use App\Events\TaskActivityEvent;
+use App\Models\Attachment;
 use App\Models\Task;
 use App\Models\User;
 use App\Notifications\TaskAssignedNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Notification;
 use Laravel\Sanctum\Sanctum;
@@ -498,7 +500,7 @@ class TaskTest extends TestCase
             'status_id' => $this->status->id,
         ])->assertStatus(422)
             ->assertJson([
-                'message' => 'برای تغییر ستون از جابه‌جایی کانبان استفاده کنید.',
+                'message' => 'برای تغییر ستون از درگ کردن استفاده کنید.',
             ]);
     }
 
@@ -606,5 +608,46 @@ class TaskTest extends TestCase
         $this->deleteJson($this->taskUrl($task))->assertForbidden();
 
         $this->assertDatabaseHas('tasks', ['id' => $task->id]);
+    }
+
+
+    // تست حذف فایل زیاد روی یه تسک
+    public function test_deleting_task_with_2000_attachments_removes_all_records(): void
+    {
+        $user = User::factory()->create();
+        $task = Task::factory()->create();
+
+        // ساخت سریع ۲۰۰۰ پیوست با insert (تا تست کند نشود)
+        $now = now();
+        $attachments = [];
+
+        for ($i = 1; $i <= 2000; $i++) {
+            $attachments[] = [
+                'task_id' => $task->id,
+                'user_id' => $user->id,
+                'original_name' => "file_{$i}.txt",
+                'file_path' => "attachments/file_{$i}.txt",
+                'file_type' => 'text/plain',
+                'file_size' => 100,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ];
+
+            // هر ۵۰۰ تا یک بار درج می‌کنیم تا حافظه و کوئری سنگین نشود
+            if (count($attachments) === 500) {
+                DB::table('attachments')->insert($attachments);
+                $attachments = [];
+            }
+        }
+
+        // مطمئن می‌شویم ۲۰۰۰ تا واقعاً ساخته شده‌اند
+        $this->assertEquals(2000, Attachment::where('task_id', $task->id)->count());
+
+        // حذف تسک (اینجا متد booted و chunkById اجرا می‌شود)
+        $task->delete();
+
+        // بررسی اینکه هم تسک و هم تمام ۲۰۰۰ پیوست کامل پاک شده باشند
+        $this->assertDatabaseMissing('tasks', ['id' => $task->id]);
+        $this->assertEquals(0, Attachment::where('task_id', $task->id)->count());
     }
 }

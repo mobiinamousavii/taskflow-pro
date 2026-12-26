@@ -85,7 +85,7 @@ class DashboardController extends Controller
         })->count();
 
         // تسک‌های در حال پیشرفت (In Progress): 
-        // استاتوسِ تکمیل‌شده ندارن و ددلاینشون نگذشته  (یعنی اوردو نیستن)
+        // // استاتوسِ تکمیل‌شده ندارن و ددلاینشون نگذشته  (یعنی اوردو نیستن)
         // $inProgressTasks = $tasks->filter(function ($task) use ($now) {
         //     $isCompleted = $task->status && $task->status->is_completed;
         //     $isOverdue = $task->deadline && Carbon::parse($task->deadline)->isPast();
@@ -93,9 +93,9 @@ class DashboardController extends Controller
         //     return !$isCompleted && !$isOverdue;
         // })->count();
 
- 
-        $inProgressTasks = $tasks->filter(function ($task){
-        return $task->status && $task->status->name === 'inprogress';
+
+        $inProgressTasks = $tasks->filter(function ($task) {
+            return $task->status && $task->status->is_in_progress;
         })->count();
 
 
@@ -111,7 +111,6 @@ class DashboardController extends Controller
             return [
                 'id' => $user->id,
                 'name' => $user->name,
-                'email' => $user->email,
                 'tasks_count' => $countsByAssignee[$user->id] ?? 0,
             ];
         });

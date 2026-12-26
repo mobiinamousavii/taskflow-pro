@@ -26,6 +26,7 @@ class KanbanIndexResource extends JsonResource
                     'deadline'     => $task->deadline,
                     'completed_at' => $task->completed_at,
                     'assignee_id'  => $task->assignee_id,
+                    'is_blocked'   => $task->is_blocked,
                 ]);
             }),
         ];

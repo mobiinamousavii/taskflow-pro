@@ -23,31 +23,91 @@ class CheckTaskDeadlines extends Command
     protected $description = 'بررسی تسک‌های در حال انقضا و ارسال اعلان ددلاین';
 
     // تو کد من کش یه یادداشته: «اعلان این تسک رو قبلاً فرستادم». برای دو روز نگهش دار و بعد خودش پاک میشه.
+    // public function handle()
+    // {
+    //     $now = Carbon::now();
+
+    //     $upcomingTasks = Task::whereNull('completed_at')
+    //         ->whereBetween('deadline', [$now, $now->copy()->addHours(24)])
+    //         ->get();
+
+    //     foreach ($upcomingTasks as $task) {
+    //         if (! $task->assignee) {
+    //             continue;
+    //         }
+
+    //         $key = 'deadline-sent-' . $task->id . '-' . $task->assignee_id . '-' . $task->deadline->timestamp;
+    //         $isFirst = Cache::add($key, true, now()->addDays(2));
+
+    //         if ($isFirst) {
+    //             $task->assignee->notify(new TaskDeadlineNotification($task));
+    //         }
+    //     }
+
+    //     $overdueTasks = Task::overdue()->get();
+
+    //     foreach ($overdueTasks as $task) {
+    //         if (! $task->assignee) {
+    //             continue;
+    //         }
+
+    //         $key = 'overdue-sent-' . $task->id . '-' . $task->assignee_id . '-' . $task->deadline?->timestamp ?? 0;
+    //         $isFirst = Cache::add($key, true, now()->addDays(30));
+
+    //         if ($isFirst) {
+    //             $task->assignee->notify(new TaskOverdueNotification($task));
+    //         }
+    //     }
+
+    //     $this->info('ددلاین‌ها بررسی شد. تعداد تسک‌های Overdue: ' . $overdueTasks->count());
+    // }
+
+
     public function handle()
     {
         $now = Carbon::now();
 
-        $upcomingTasks = Task::whereNull('completed_at')
+        $upcomingTasks = Task::with('assignee')
+            ->whereNull('completed_at')
             ->whereBetween('deadline', [$now, $now->copy()->addHours(24)])
             ->get();
 
         foreach ($upcomingTasks as $task) {
-            // Cache::add فقط یک بار true می‌دهد، حتی اگر دو اجرا همزمان باشند
-            $isFirst = Cache::add('deadline-sent-' . $task->id . '-' . $task->deadline->timestamp, true, now()->addDays(2));
-            // کلید کش رو به تاریخ مهلت وصل میکنه تا اگه مهلت عوض شد اعلان جدید بره:
+            if (! $task->assignee || ! $task->deadline) {
+                continue;
+            }
 
-            if ($isFirst && $task->assignee) {
+            $key = 'deadline-sent-' . $task->id . '-' . $task->assignee_id . '-' . $task->deadline->timestamp;
+            if (! Cache::add($key, true, now()->addDays(2))) {
+                continue;
+            }
+
+            try {
                 $task->assignee->notify(new TaskDeadlineNotification($task));
+            } catch (\Throwable $e) {
+                Cache::forget($key);
+                report($e);
             }
         }
 
-        $overdueTasks = Task::overdue()->get();
+        $overdueTasks = Task::with('assignee')->overdue()->get();
 
         foreach ($overdueTasks as $task) {
-            $isFirst = Cache::add('overdue-sent-' . $task->id, true, now()->addDays(30));
+            if (! $task->assignee) {
+                continue;
+            }
 
-            if ($isFirst && $task->assignee) {
+            $deadlineTs = $task->deadline?->timestamp ?? 0;
+            $key = 'overdue-sent-' . $task->id . '-' . $task->assignee_id . '-' . $deadlineTs;
+            if (! Cache::add($key, true, now()->addDays(30))) {
+                continue;
+            }
+
+            try {
                 $task->assignee->notify(new TaskOverdueNotification($task));
+            } catch (\Throwable $e) {
+                Cache::forget($key);
+                report($e);
             }
         }
 

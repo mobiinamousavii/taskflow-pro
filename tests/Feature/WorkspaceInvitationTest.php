@@ -57,7 +57,7 @@ class WorkspaceInvitationTest extends TestCase
             'status' => 'pending',
         ]);
 
-        Mail::assertQueued(WorkspaceInvitationMail::class, fn ($mail) => $mail->hasTo('test@example.com'));
+        Mail::assertQueued(WorkspaceInvitationMail::class, fn($mail) => $mail->hasTo('test@example.com'));
         Notification::assertNothingSent();
     }
 
@@ -171,7 +171,7 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($invitedUser);
-        $this->postJson("/api/invitations/{$invitation->token}/accept")
+        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
             ->assertSuccessful()
             ->assertJson([
                 'status' => 'success',
@@ -206,7 +206,7 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($invitedUser);
-        $this->postJson("/api/invitations/{$invitation->token}/accept")
+        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
             ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
@@ -235,7 +235,7 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($wrongUser);
-        $this->postJson("/api/invitations/{$invitation->token}/accept")
+        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
             ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
@@ -259,14 +259,14 @@ class WorkspaceInvitationTest extends TestCase
         ]);
 
         Sanctum::actingAs($user);
-        $this->postJson('/api/invitations/used-token-123/accept')
+        $this->postJson('/api/v1/invitations/used-token-123/accept')
             ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
                 'message' => 'دعوت‌نامه نامعتبر است یا قبلاً استفاده شده است.',
             ]);
 
-        $this->postJson('/api/invitations/non-existent-token/accept')
+        $this->postJson('/api/v1/invitations/non-existent-token/accept')
             ->assertStatus(422);
     }
 
@@ -316,7 +316,7 @@ class WorkspaceInvitationTest extends TestCase
 
         Sanctum::actingAs($inviter);
         $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}")
-            ->assertSuccessful()
+            ->assertStatus(422)
             ->assertJson([
                 'status' => 'error',
                 'message' => 'فقط دعوت‌نامه‌های معلق قابل لغو هستند.',
@@ -341,5 +341,155 @@ class WorkspaceInvitationTest extends TestCase
         Sanctum::actingAs($randomUser);
         $this->deleteJson("/api/v1/workspaces/{$workspace->id}/invitations/{$invitation->id}")
             ->assertStatus(403);
+    }
+
+    public function test_invited_user_can_view_invitation(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $invitedUser = User::factory()->create(['email' => 'view@example.com']);
+
+        $invitation = workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => $invitedUser->email,
+            'role_id' => $role->id,
+            'token' => 'view-token-123',
+            'status' => 'pending',
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        Sanctum::actingAs($invitedUser);
+        $this->getJson("/api/v1/invitations/{$invitation->token}")
+            ->assertSuccessful()
+            ->assertJsonPath('data.workspace.id', $workspace->id);
+    }
+
+    public function test_other_user_cannot_view_invitation(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $otherUser = User::factory()->create(['email' => 'other-view@example.com']);
+
+        $invitation = workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => 'target-view@example.com',
+            'role_id' => $role->id,
+            'token' => 'other-view-token',
+            'status' => 'pending',
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        Sanctum::actingAs($otherUser);
+        $this->getJson("/api/v1/invitations/{$invitation->token}")
+            ->assertNotFound();
+    }
+
+    public function test_guest_cannot_view_invitation_api(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+
+        $invitation = workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => 'guest@example.com',
+            'role_id' => $role->id,
+            'token' => 'guest-view-token',
+            'status' => 'pending',
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        $this->getJson("/api/v1/invitations/{$invitation->token}")
+            ->assertUnauthorized();
+    }
+
+    public function test_invited_user_can_reject_invitation(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $invitedUser = User::factory()->create(['email' => 'reject@example.com']);
+
+        $invitation = workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => $invitedUser->email,
+            'role_id' => $role->id,
+            'token' => 'reject-token-123',
+            'status' => 'pending',
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        Sanctum::actingAs($invitedUser);
+        $this->postJson("/api/v1/invitations/{$invitation->token}/reject")
+            ->assertSuccessful();
+
+        $this->assertDatabaseHas('workspace_invitations', [
+            'id' => $invitation->id,
+            'status' => 'cancelled',
+        ]);
+        $this->assertDatabaseMissing('workspace_users', [
+            'workspace_id' => $workspace->id,
+            'user_id' => $invitedUser->id,
+        ]);
+    }
+
+    public function test_other_user_cannot_reject_invitation(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $otherUser = User::factory()->create(['email' => 'other-reject@example.com']);
+
+        $invitation = workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => 'target-reject@example.com',
+            'role_id' => $role->id,
+            'token' => 'other-reject-token',
+            'status' => 'pending',
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        Sanctum::actingAs($otherUser);
+        $this->postJson("/api/v1/invitations/{$invitation->token}/reject")
+            ->assertNotFound();
+        $this->assertDatabaseHas('workspace_invitations', [
+            'id' => $invitation->id,
+            'status' => 'pending',
+        ]);
+    }
+
+    public function test_cannot_reject_already_accepted_invitation(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+        $invitedUser = User::factory()->create(['email' => 'accepted-reject@example.com']);
+
+        workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => $invitedUser->email,
+            'role_id' => $role->id,
+            'token' => 'accepted-reject-token',
+            'status' => 'accepted',
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        Sanctum::actingAs($invitedUser);
+        $this->postJson('/api/v1/invitations/accepted-reject-token/reject')
+            ->assertNotFound();
+    }
+
+    public function test_guest_cannot_accept_invitation_api(): void
+    {
+        [$owner, $workspace] = $this->makeWorkspace();
+        $role = Role::factory()->create(['workspace_id' => $workspace->id]);
+
+        $invitation = workspace_invitation::create([
+            'workspace_id' => $workspace->id,
+            'email' => 'guest-accept@example.com',
+            'role_id' => $role->id,
+            'token' => 'guest-accept-token',
+            'status' => 'pending',
+            'expires_at' => now()->addHours(72),
+        ]);
+
+        $this->postJson("/api/v1/invitations/{$invitation->token}/accept")
+            ->assertUnauthorized();
     }
 }
