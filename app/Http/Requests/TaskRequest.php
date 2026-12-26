@@ -18,6 +18,13 @@ class TaskRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        if ($this->input('priority') === null) {
+            $this->merge(['priority' => 'medium']);
+        }
+    }
+
     /**
      * Get the validation rules that apply to the request.
      *

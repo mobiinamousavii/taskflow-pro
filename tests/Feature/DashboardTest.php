@@ -146,6 +146,7 @@ class DashboardTest extends TestCase
         $todo = $this->getStatus('todo');
         $done = $this->getStatus('done');
         $inprogress = $this->getStatus('inprogress');
+        $inprogress->update(['is_in_progress' => true]);
 
         $member = $this->makeMember($this->workspace, ['view_projects'], $this->project);
 

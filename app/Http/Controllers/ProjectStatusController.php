@@ -75,7 +75,7 @@ class ProjectStatusController extends Controller
             'name' => 'sometimes|required|string|max:100',
             'position' => 'sometimes|integer|min:1',
             'is_completed' => 'sometimes|boolean',
-            'is_in_progress' => $validated['is_in_progress'] ?? false,
+            'is_in_progress' => 'sometimes|boolean',
         ]);
 
         DB::transaction(function () use ($status, $validated, $project) {
