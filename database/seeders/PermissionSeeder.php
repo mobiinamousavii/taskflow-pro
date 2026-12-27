@@ -48,7 +48,7 @@ class PermissionSeeder extends Seeder
 
             ['name' => 'مشاهده ساب تسک', 'slug' => 'view_subtask'],
             ['name' => 'ایجاد ساب تسک', 'slug' => 'create_subtask'],
-            ['name' => 'ویرایش ساب تسک', 'slug' => ' edit_subtask'],
+            ['name' => 'ویرایش ساب تسک', 'slug' => 'edit_subtask'],
             ['name' => 'حذف ساب تسک', 'slug' => 'delete_subtask'],
 
             ['name' => 'ایجاد چک لیست', 'slug' => 'create_checklist'],
