@@ -43,7 +43,7 @@ class SubtaskPolicy
     public function update(User $user, subtask $subtask): bool
     {
         $project = $subtask->task->project;
-        return $user->hasWorkspacePermission($project->workspace, 'update_subtask')
+        return $user->hasWorkspacePermission($project->workspace, 'edit_subtask')
             && $project->hasMember($user);
     }
 
