@@ -1,58 +1,64 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+<!-- این فایل اولین فایلیه که هرکس پروژه رو باز میکنه میبینه و بهش میگه این پروژه رو چطور نصب و اینا کنه -->
+<!-- یه فایل راهنماست  صرفا و کمکی به کدا نمیکنه  
+ولی باعث میشه پروژه قابل نصب و اجرا باشه  <!-- --> -->
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+# taskflow pro
 
-## About Laravel
+taskflow-pro  برای مدیریت پروژه است
+کاربران میتوانند ورک اسپیس بسازند و پروژه ها و تسک ها را مدیریت کنند
+ستون های بورد کانبان  را خودشان تعریف کنند  زمان کاری ثبت کنند  و اعضای تیم را از طریق ایمیل دعوت کنند
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+# امکانات
+- مدیریت ورک اسپیس ,(ایجاد و ویرایش و حذف) پروژه و تسک
+- بورد کانبان با ستون های قابل تعریف توسط کاربر
+- دعوت اعضا به فضای کاری از طریق ایمیل
+- خروجی گرفتن CSV از تسک های پروژه
+- ثبت زمان کاری  و گزارش داشبورد
+- ایجاد کامنت , پیوست فایل , چک لیست  , زیرتسک
+- اعلان ددلاین و عقب افتادگی تسک
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+# پیش نیازها
+- php 8.2 یا بالاتر
+- Composer
+- MySQL
+- git:اختیاری
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+# نصب
+1. مخزن را دانلود کن و وارد پوشه ی پروژه شو
+- داخل ترمینال دستور cd taskflow-pro
 
-## Learning Laravel
+2. وابستگی هارو نصب کن
+- داخل ترمینال دستور composer install
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+3. فایل تنظیمات رو بساز
+- داخل ترمینال دستور copy .env.example .env
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+4. اطلاعات دیتابیس رو وارد فایل .env کن
+- DB_DATABASE=taskflow-pro
+- DB_USERNAME=your_mysql_user
+- DB_PASSWORD=your_mysql_password
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+5. کلید برنامه رو بساز
+- تو ترمینال دستور php artisan key:generate
 
-## Agentic Development
+6. جدول ها و داده ی اولیه رو بساز
+- تو ترمینال دستور php artisan migrate --seed
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+# تنظیمات مهم
+- این دو مورد روو تو فایل .env بررسی کن
+- QUEUE_CONNECTION=database
+- CACHE_STORE=file
+- QUEUE_CONNECTION=database این برای ارسال اعلان  و ایمیل لازم است
+- CACHE_STORE=file باعث میشود اعلان ددلاین تکراری نفرستد
 
-```bash
-composer require laravel/boost --dev
+# اجرا
+- برنامه را در دو ترمینال اجرا کن
+- php artisan serve
+- php artisan queue:work
+- ترمینال دوم باید باز بمونه وگرنه اعلان ارسال نمیشه
 
-php artisan boost:install
-```
+- برای اعلان ددلاین دستور php artisan tasks:check-deadlines
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+# تست
+- قبل از اجرای تست یه دیتابیس جدا برای تست بساز. تست ها داده های اصلی توی دیتابیس رو پاک میکنن پس هرگز روی دیتابیس اصلی انجامش نده
+- دستور php artisan test
